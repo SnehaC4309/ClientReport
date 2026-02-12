@@ -35,6 +35,43 @@ namespace ClientReport
             if (worksheet.Dimension == null)
                 throw new Exception("Worksheet is empty.");
 
+
+
+            string? titleFromSheet = worksheet.Cells[1, 1].Text?.Trim();
+            if (string.IsNullOrWhiteSpace(titleFromSheet))
+            {
+                // Fallback: locate first non-empty cell in row 1
+                for (int c = 1; c <= 10; c++)
+                {
+                    string t = worksheet.Cells[1, c].Text?.Trim();
+                    if (!string.IsNullOrWhiteSpace(t))
+                    {
+                        titleFromSheet = t;
+                        break;
+                    }
+                }
+            }
+
+            string? scoUserIdFromSheet = GetTextRightOfLabel(worksheet, "CCO USER ID");
+            string effectiveScoUserId = string.IsNullOrWhiteSpace(scoUserIdFromSheet)
+                ? scoUserId
+                : scoUserIdFromSheet;
+
+            object? dateRaw = GetRawRightOfLabel(worksheet, "Date");
+            string? dateText = GetTextRightOfLabel(worksheet, "Date");
+
+            DateTime? reportDateFromSheet = null;
+
+            if (dateRaw is double oa)
+            {
+                reportDateFromSheet = DateTime.FromOADate(oa);
+            }
+            else if (DateTime.TryParse(dateText, out var parsedDate))
+            {
+                reportDateFromSheet = parsedDate;
+            }
+
+
             int endRow = worksheet.Dimension.End.Row;
             int endCol = worksheet.Dimension.End.Column;
             int headerRow = FindHeaderRow(worksheet, endRow);
@@ -50,13 +87,15 @@ namespace ClientReport
                     headers[col] = text;
             }
 
+
             var uploadReport = new UploadReport
             {
-                ScoUserId = scoUserId,
-                ReportDate = DateTime.UtcNow,
+                ScoUserId = effectiveScoUserId,
+                ReportDate = reportDateFromSheet ?? DateTime.UtcNow,
                 FileName = file.FileName,
                 Records = new List<ClientDetails>()
             };
+
 
             // Reflection dictionary
             var props = typeof(ClientDetails)
@@ -101,7 +140,7 @@ namespace ClientReport
             return uploadReport;
         }
 
-    
+
         private int FindHeaderRow(ExcelWorksheet ws, int maxRow)
         {
             var expectedHeaders = new[]
@@ -166,6 +205,55 @@ namespace ClientReport
 
             return text;
         }
+
+        private string? GetTextRightOfLabel(ExcelWorksheet ws, string label, int maxRows = 20, int maxCols = 5)
+        {
+            for (int row = 1; row <= Math.Min(ws.Dimension.End.Row, maxRows); row++)
+            {
+                for (int col = 1; col <= Math.Min(ws.Dimension.End.Column, maxCols); col++)
+                {
+                    string text = ws.Cells[row, col].Text?.Trim();
+
+                    if (string.IsNullOrWhiteSpace(text))
+                        continue;
+
+                    if (LabelEquals(text, label))
+                    {
+                        int rightCol = col + 1;
+                        if (rightCol <= ws.Dimension.End.Column)
+                            return ws.Cells[row, rightCol].Text?.Trim();
+                    }
+                }
+            }
+            return null;
+        }
+
+        private object? GetRawRightOfLabel(ExcelWorksheet ws, string label, int maxRows = 20, int maxCols = 5)
+        {
+            for (int row = 1; row <= Math.Min(ws.Dimension.End.Row, maxRows); row++)
+            {
+                for (int col = 1; col <= Math.Min(ws.Dimension.End.Column, maxCols); col++)
+                {
+                    string text = ws.Cells[row, col].Text?.Trim();
+
+                    if (!LabelEquals(text, label))
+                        continue;
+
+                    int rightCol = col + 1;
+                    if (rightCol <= ws.Dimension.End.Column)
+                        return ws.Cells[row, rightCol].Value;
+                }
+            }
+            return null;
+        }
+
+        private bool LabelEquals(string cellText, string expected)
+        {
+            string Normalize(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            return Normalize(cellText) == Normalize(expected);
+        }
+
+
     }
 
 }
