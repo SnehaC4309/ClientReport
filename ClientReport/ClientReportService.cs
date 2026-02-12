@@ -17,9 +17,6 @@ namespace ClientReport
             _context = context;
         }
 
-
-
-
         public async Task<UploadReport> UploadReportAsync(IFormFile file, string scoUserId)
         {
             if (file == null || file.Length == 0)
@@ -76,7 +73,6 @@ namespace ClientReport
                     int col = kv.Key;
                     string header = kv.Value;
 
-                    // Find property by fuzzy match
                     string normalized = Normalize(header);
 
                     if (!props.TryGetValue(normalized, out PropertyInfo prop))
