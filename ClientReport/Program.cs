@@ -1,14 +1,13 @@
 using ClientReport;
+using HotChocolate.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
 
 // Add services to the container.
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+//builder.Services.AddSwaggerGen();
 //Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -19,19 +18,40 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped<IClientReportService, ClientReportService>();
 
 
+builder.Services
+    .AddGraphQLServer()
+    .AddQueryType<Query>()
+    .AddMutationType<Mutation>()
+    .AddProjections()
+    .AddFiltering()
+    .AddSorting()
+                                  // <-- required for file uploads
+    .ModifyRequestOptions(o => o.IncludeExceptionDetails = true)  // <— show full errors
+    .InitializeOnStartup()
+     .AddType<UploadType>();
+ 
+
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseDeveloperExceptionPage();
 }
 
-app.UseHttpsRedirection();
 
-app.UseAuthorization();
 
-app.MapControllers();
+app.MapGraphQL("/graphql")
+   .WithOptions(new GraphQLServerOptions
+   {
+       // ↓ allows uploads without the preflight header (DEV ONLY)
+       EnforceMultipartRequestsPreflightHeader = false
+   });
+
+//app.UseHttpsRedirection();
+
+//app.UseAuthorization();
+
+//app.MapControllers();
 
 app.Run();

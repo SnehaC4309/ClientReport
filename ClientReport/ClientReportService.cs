@@ -1,4 +1,5 @@
 ﻿using ClientReport.Models;
+using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using OfficeOpenXml.Configuration;
 using System.Globalization;
@@ -17,23 +18,25 @@ namespace ClientReport
             _context = context;
         }
 
-        public async Task<UploadReport> UploadReportAsync(IFormFile file, string scoUserId)
+        public async Task<UploadReport> UploadReportAsync(Stream content, string fileName, string contentType, string scoUserId)
         {
-            if (file == null || file.Length == 0)
+            if (content == null || content.Length == 0)
                 throw new ArgumentException("Invalid file.");
 
             ExcelPackage.License.SetNonCommercialPersonal("YourName");
 
             using var stream = new MemoryStream();
-            await file.CopyToAsync(stream);
+            await content.CopyToAsync(stream);
             stream.Position = 0;
 
-            using var package = new ExcelPackage(stream);
+
+            using var package = new ExcelPackage(content);
             var worksheet = package.Workbook.Worksheets.FirstOrDefault()
                 ?? throw new Exception("No worksheet found.");
 
             if (worksheet.Dimension == null)
                 throw new Exception("Worksheet is empty.");
+
 
 
 
@@ -92,7 +95,7 @@ namespace ClientReport
             {
                 ScoUserId = effectiveScoUserId,
                 ReportDate = reportDateFromSheet ?? DateTime.UtcNow,
-                FileName = file.FileName,
+                FileName =fileName,
                 Records = new List<ClientDetails>()
             };
 
@@ -139,6 +142,54 @@ namespace ClientReport
 
             return uploadReport;
         }
+
+        public async Task<IQueryable<ClientDetails>> GetAllAsync()
+        {
+            return await Task.FromResult(_context.ClientDetails.AsQueryable());
+        }
+
+        public async Task<List<ClientDetails>> GetByScoUserIdAsync(string scoUserId)
+        {
+            return await _context.ClientDetails
+                  .Where(x => x.UploadReport.ScoUserId == scoUserId)
+                  .ToListAsync();
+        }
+
+        public async Task<ClientDetails> UpdateAsync(int id, ClientDetails input)
+        {
+            var existing = await _context.ClientDetails.FindAsync(id);
+            _context.Entry(existing).CurrentValues.SetValues(input);
+            await _context.SaveChangesAsync();
+            return existing;
+        }
+
+        public async Task<bool> DeleteByScoUserIdAsync(string scoUserId)
+        {
+            try
+            {
+
+                var reports = await _context.UploadReports
+                    .Where(x => x.ScoUserId == scoUserId)
+                    .FirstOrDefaultAsync();
+
+                _context.UploadReports.RemoveRange(reports);
+                var response = await _context.SaveChangesAsync();
+
+                var Clientdetails = await _context.ClientDetails
+                   .Where(x => x.UploadReportId == reports.Id)
+                   .ToListAsync();
+
+                _context.ClientDetails.RemoveRange(Clientdetails);
+                await _context.SaveChangesAsync();
+                return true;
+            }
+            catch(Exception ex)
+            {
+                throw ex;
+
+            }
+        }
+
 
 
         private int FindHeaderRow(ExcelWorksheet ws, int maxRow)
