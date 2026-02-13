@@ -8,11 +8,7 @@ namespace ClientReport
         [UsePaging]
         [UseFiltering]
         [UseSorting]
-        public async Task<IQueryable<ClientDetails>> GetAllClients(
-            [Service] IClientReportService service)
-        {
-            return await service.GetAllAsync();
-        }
+
 
         public async Task<List<ClientDetails>> GetByScoUserId(
             string scoUserId,

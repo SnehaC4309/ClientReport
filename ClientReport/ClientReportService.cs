@@ -1,4 +1,6 @@
 ﻿using ClientReport.Models;
+using HotChocolate.Language;
+using HotChocolate.Resolvers;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using OfficeOpenXml.Configuration;
@@ -18,67 +20,39 @@ namespace ClientReport
             _context = context;
         }
 
-        public async Task<UploadReport> UploadReportAsync(Stream content, string fileName, string contentType, string scoUserId)
+
+
+        public async Task<UploadReport> UploadReportAsync(IFile file, string scoUserId)
         {
-            if (content == null || content.Length == 0)
+            if (file == null || file.Length == 0)
                 throw new ArgumentException("Invalid file.");
 
-            ExcelPackage.License.SetNonCommercialPersonal("YourName");
 
-            using var stream = new MemoryStream();
-            await content.CopyToAsync(stream);
-            stream.Position = 0;
+            using var stream = file.OpenReadStream();
+            using var package = new ExcelPackage(stream);
 
-
-            using var package = new ExcelPackage(content);
             var worksheet = package.Workbook.Worksheets.FirstOrDefault()
                 ?? throw new Exception("No worksheet found.");
 
             if (worksheet.Dimension == null)
                 throw new Exception("Worksheet is empty.");
 
-
-
-
-            string? titleFromSheet = worksheet.Cells[1, 1].Text?.Trim();
-            if (string.IsNullOrWhiteSpace(titleFromSheet))
-            {
-                // Fallback: locate first non-empty cell in row 1
-                for (int c = 1; c <= 10; c++)
-                {
-                    string t = worksheet.Cells[1, c].Text?.Trim();
-                    if (!string.IsNullOrWhiteSpace(t))
-                    {
-                        titleFromSheet = t;
-                        break;
-                    }
-                }
-            }
-
             string? scoUserIdFromSheet = GetTextRightOfLabel(worksheet, "CCO USER ID");
             string effectiveScoUserId = string.IsNullOrWhiteSpace(scoUserIdFromSheet)
                 ? scoUserId
                 : scoUserIdFromSheet;
 
-            object? dateRaw = GetRawRightOfLabel(worksheet, "Date");
-            string? dateText = GetTextRightOfLabel(worksheet, "Date");
-
-            DateTime? reportDateFromSheet = null;
-
-            if (dateRaw is double oa)
+            DateTime reportDateParsed = DateTime.UtcNow;
             {
-                reportDateFromSheet = DateTime.FromOADate(oa);
+                object? dateRaw = GetRawRightOfLabel(worksheet, "Date");
+                string? dateText = GetTextRightOfLabel(worksheet, "Date");
+                if (dateRaw is double oa) reportDateParsed = DateTime.FromOADate(oa);
+                else if (DateTime.TryParse(dateText, out var parsed)) reportDateParsed = parsed;
             }
-            else if (DateTime.TryParse(dateText, out var parsedDate))
-            {
-                reportDateFromSheet = parsedDate;
-            }
-
 
             int endRow = worksheet.Dimension.End.Row;
             int endCol = worksheet.Dimension.End.Column;
             int headerRow = FindHeaderRow(worksheet, endRow);
-
             if (headerRow == -1)
                 throw new Exception("Unable to find header row.");
 
@@ -86,24 +60,14 @@ namespace ClientReport
             for (int col = 1; col <= endCol; col++)
             {
                 var text = worksheet.Cells[headerRow, col].Text?.Trim();
-                if (!string.IsNullOrWhiteSpace(text))
-                    headers[col] = text;
+                if (!string.IsNullOrWhiteSpace(text)) headers[col] = text;
             }
 
-
-            var uploadReport = new UploadReport
-            {
-                ScoUserId = effectiveScoUserId,
-                ReportDate = reportDateFromSheet ?? DateTime.UtcNow,
-                FileName =fileName,
-                Records = new List<ClientDetails>()
-            };
-
-
-            // Reflection dictionary
             var props = typeof(ClientDetails)
                 .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .ToDictionary(p => p.Name.ToLower(), p => p);
+                .ToDictionary(p => p.Name.ToLowerInvariant(), p => p);
+
+            var freshRecords = new List<ClientDetails>();
 
             for (int row = headerRow + 1; row <= endRow; row++)
             {
@@ -114,7 +78,6 @@ namespace ClientReport
                 {
                     int col = kv.Key;
                     string header = kv.Value;
-
                     string normalized = Normalize(header);
 
                     if (!props.TryGetValue(normalized, out PropertyInfo prop))
@@ -125,7 +88,6 @@ namespace ClientReport
                     object raw = cell.Value;
 
                     object value = ConvertCellValue(prop.PropertyType, raw, text);
-
                     if (value != null)
                     {
                         prop.SetValue(record, value);
@@ -133,20 +95,57 @@ namespace ClientReport
                     }
                 }
 
-                if (populated)
-                    uploadReport.Records.Add(record);
+                if (populated) freshRecords.Add(record);
             }
 
-            _context.UploadReports.Add(uploadReport);
-            await _context.SaveChangesAsync();
+            await using var tx = await _context.Database.BeginTransactionAsync();
 
-            return uploadReport;
+            var existing = await _context.UploadReports
+                .Include(r => r.Records)
+                .SingleOrDefaultAsync(r => r.ScoUserId == effectiveScoUserId);
+
+            if (existing == null)
+            {
+                var newParent = new UploadReport
+                {
+                    ScoUserId = effectiveScoUserId,
+                    ReportDate = reportDateParsed,
+                    FileName = file.Name,
+                    Records = new List<ClientDetails>()
+                };
+
+                foreach (var rec in freshRecords)
+                {
+                    newParent.Records.Add(rec);
+                }
+
+                _context.UploadReports.Add(newParent);
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+                return newParent;
+            }
+            else
+            {
+
+                if (existing.Records?.Count > 0)
+                {
+                    _context.ClientDetails.RemoveRange(existing.Records);
+                    await _context.SaveChangesAsync();
+                }
+
+                foreach (var rec in freshRecords)
+                {
+                    existing.Records.Add(rec);
+                }
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+                return existing;
+            }
         }
 
-        public async Task<IQueryable<ClientDetails>> GetAllAsync()
-        {
-            return await Task.FromResult(_context.ClientDetails.AsQueryable());
-        }
+
+
 
         public async Task<List<ClientDetails>> GetByScoUserIdAsync(string scoUserId)
         {
@@ -155,13 +154,34 @@ namespace ClientReport
                   .ToListAsync();
         }
 
-        public async Task<ClientDetails> UpdateAsync(int id, ClientDetails input)
+    public async Task<ClientDetails> UpdateAsync(
+        int id,
+        ClientDetails input,
+        ISet<string> providedFields,
+        IDictionary<string, IValueNode> nodeMap)
         {
-            var existing = await _context.ClientDetails.FindAsync(id);
-            _context.Entry(existing).CurrentValues.SetValues(input);
+            var entity = await _context.ClientDetails.FindAsync(id);
+            var entry = _context.Entry(entity);
+
+            foreach (var prop in typeof(ClientDetails).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (string.Equals(prop.Name, nameof(ClientDetails.Id), StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(prop.Name, nameof(ClientDetails.UploadReportId), StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(prop.Name, nameof(ClientDetails.UploadReport), StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (!providedFields.Contains(prop.Name)) continue;
+
+
+                var newValue = prop.GetValue(input);
+                entry.Property(prop.Name).CurrentValue = newValue;
+            }
+
             await _context.SaveChangesAsync();
-            return existing;
+            return entity;
         }
+
+
+
 
         public async Task<bool> DeleteByScoUserIdAsync(string scoUserId)
         {
@@ -183,7 +203,7 @@ namespace ClientReport
                 await _context.SaveChangesAsync();
                 return true;
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 throw ex;
 
@@ -212,7 +232,7 @@ namespace ClientReport
                         matches++;
                 }
 
-                if (matches >= 3) // 3+ keyword matches means header row
+                if (matches >= 3) 
                     return row;
             }
 

@@ -6,9 +6,7 @@ using OfficeOpenXml;
 var builder = WebApplication.CreateBuilder(args);
 
 
-// Add services to the container.
-//builder.Services.AddSwaggerGen();
-//Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
@@ -29,7 +27,8 @@ builder.Services
     .ModifyRequestOptions(o => o.IncludeExceptionDetails = true)  // <— show full errors
     .InitializeOnStartup()
      .AddType<UploadType>();
- 
+ExcelPackage.License.SetNonCommercialPersonal("clientReport");
+
 
 var app = builder.Build();
 

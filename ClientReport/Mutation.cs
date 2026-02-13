@@ -1,28 +1,40 @@
 ﻿using ClientReport.Models;
+using HotChocolate.Language;
+using HotChocolate.Resolvers;
 
 namespace ClientReport
 {
     public class Mutation
     {
 
-        public async Task<UploadReport> UploadReport(
-                IFile file,
-                string scoUserId,
-                [Service] IClientReportService service)
-        {
-            using var stream = file.OpenReadStream();
-            return await service.UploadReportAsync(stream, file.Name, file.ContentType, scoUserId);
-        }
+
 
 
         public async Task<ClientDetails> UpdateClient(
             int id,
             ClientDetails input,
+            IResolverContext ctx,                        
             [Service] IClientReportService service)
         {
-            return await service.UpdateAsync(id, input);
+            ObjectValueNode obj = ctx.ArgumentLiteral<ObjectValueNode>("input");
+
+            var provided = obj.Fields
+                              .Select(f => f.Name.Value)
+                              .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var nodeMap = obj.Fields.ToDictionary(
+                f => f.Name.Value,
+                f => f.Value,
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            return await service.UpdateAsync(id, input, provided, nodeMap);
         }
 
+
+
+
+      
         public async Task<bool> DeleteByScoUserId(
             string scoUserId,
             [Service] IClientReportService service)
