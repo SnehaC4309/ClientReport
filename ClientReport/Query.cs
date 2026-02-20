@@ -1,21 +1,21 @@
-﻿using ClientReport.Models;
+﻿//using ClientReport.Models;
 
-namespace ClientReport
-{
-    public class Query
-    {
+//namespace ClientReport
+//{
+//    public class Query
+//    {
 
-        [UsePaging]
-        [UseFiltering]
-        [UseSorting]
+//        [UsePaging]
+//        [UseFiltering]
+//        [UseSorting]
 
 
-        public async Task<List<ClientDetails>> GetByScoUserId(
-            string scoUserId,
-            [Service] IClientReportService service)
-        {
-            return await service.GetByScoUserIdAsync(scoUserId);
-        }
+//        public async Task<List<ClientDetails>> GetByScoUserId(
+//            string scoUserId,
+//            [Service] IClientReportService service)
+//        {
+//            return await service.GetByScoUserIdAsync(scoUserId);
+//        }
 
-    }
-}
+//    }
+//}

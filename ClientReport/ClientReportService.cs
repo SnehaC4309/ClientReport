@@ -1,11 +1,15 @@
-﻿using ClientReport.Models;
+﻿using ClientReport.Entities;
+using CsvHelper;
+using CsvHelper.Configuration;
 using HotChocolate.Language;
 using HotChocolate.Resolvers;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using OfficeOpenXml.Configuration;
+using System.Formats.Asn1;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 
 
 
@@ -20,129 +24,242 @@ namespace ClientReport
             _context = context;
         }
 
-
-
-        public async Task<UploadReport> UploadReportAsync(IFile file, string scoUserId)
+        public async Task<UploadReports> UploadReportAsync(IFormFile file, string scoUserId)
         {
             if (file == null || file.Length == 0)
                 throw new ArgumentException("Invalid file.");
 
-
-            using var stream = file.OpenReadStream();
-            using var package = new ExcelPackage(stream);
-
-            var worksheet = package.Workbook.Worksheets.FirstOrDefault()
-                ?? throw new Exception("No worksheet found.");
-
-            if (worksheet.Dimension == null)
-                throw new Exception("Worksheet is empty.");
-
-            string? scoUserIdFromSheet = GetTextRightOfLabel(worksheet, "CCO USER ID");
-            string effectiveScoUserId = string.IsNullOrWhiteSpace(scoUserIdFromSheet)
-                ? scoUserId
-                : scoUserIdFromSheet;
-
-            DateTime reportDateParsed = DateTime.UtcNow;
-            {
-                object? dateRaw = GetRawRightOfLabel(worksheet, "Date");
-                string? dateText = GetTextRightOfLabel(worksheet, "Date");
-                if (dateRaw is double oa) reportDateParsed = DateTime.FromOADate(oa);
-                else if (DateTime.TryParse(dateText, out var parsed)) reportDateParsed = parsed;
-            }
-
-            int endRow = worksheet.Dimension.End.Row;
-            int endCol = worksheet.Dimension.End.Column;
-            int headerRow = FindHeaderRow(worksheet, endRow);
-            if (headerRow == -1)
-                throw new Exception("Unable to find header row.");
-
-            var headers = new Dictionary<int, string>();
-            for (int col = 1; col <= endCol; col++)
-            {
-                var text = worksheet.Cells[headerRow, col].Text?.Trim();
-                if (!string.IsNullOrWhiteSpace(text)) headers[col] = text;
-            }
-
-            var props = typeof(ClientDetails)
-                .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .ToDictionary(p => p.Name.ToLowerInvariant(), p => p);
-
             var freshRecords = new List<ClientDetails>();
+            string effectiveScoUserId = scoUserId;
+            DateTime reportDateParsed = DateTime.UtcNow;
 
-            for (int row = headerRow + 1; row <= endRow; row++)
+            var extension = System.IO.Path.GetExtension(file.FileName).ToLowerInvariant();
+
+            if (extension == ".xlsx")
             {
-                var record = new ClientDetails();
-                bool populated = false;
+                using var stream = file.OpenReadStream();
+                using var package = new ExcelPackage(stream);
 
-                foreach (var kv in headers)
+                var worksheet = package.Workbook.Worksheets.FirstOrDefault()
+                    ?? throw new Exception("No worksheet found.");
+
+                if (worksheet.Dimension == null)
+                    throw new Exception("Worksheet is empty.");
+
+                string? scoUserIdFromSheet = GetTextRightOfLabel(worksheet, "CCO USER ID");
+                effectiveScoUserId = string.IsNullOrWhiteSpace(scoUserIdFromSheet)
+                   ? scoUserId
+                   : scoUserIdFromSheet;
+
+                reportDateParsed = DateTime.UtcNow;
                 {
-                    int col = kv.Key;
-                    string header = kv.Value;
-                    string normalized = Normalize(header);
+                    object? dateRaw = GetRawRightOfLabel(worksheet, "Date");
+                    string? dateText = GetTextRightOfLabel(worksheet, "Date");
+                    if (dateRaw is double oa) reportDateParsed = DateTime.FromOADate(oa);
+                    else if (DateTime.TryParse(dateText, out var parsed)) reportDateParsed = parsed;
+                }
 
-                    if (!props.TryGetValue(normalized, out PropertyInfo prop))
-                        continue;
+                int endRow = worksheet.Dimension.End.Row;
+                int endCol = worksheet.Dimension.End.Column;
+                int headerRow = FindHeaderRow(worksheet, endRow);
+                if (headerRow == -1)
+                    throw new Exception("Unable to find header row.");
 
-                    var cell = worksheet.Cells[row, col];
-                    string text = cell.Text?.Trim();
-                    object raw = cell.Value;
+                var headers = new Dictionary<int, string>();
+                for (int col = 1; col <= endCol; col++)
+                {
+                    var text = worksheet.Cells[headerRow, col].Text?.Trim();
+                    if (!string.IsNullOrWhiteSpace(text)) headers[col] = text;
+                }
+                //to store the normalized data and the actual value
+                var props = typeof(ClientDetails)
+                    .GetProperties()
+                    .ToDictionary(p => Normalize(p.Name), p => p);
 
-                    object value = ConvertCellValue(prop.PropertyType, raw, text);
-                    if (value != null)
+                for (int row = headerRow + 1; row <= endRow; row++)
+                {
+                    var record = new ClientDetails();
+                    bool populated = false;
+
+                    foreach (var kv in headers)
                     {
-                        prop.SetValue(record, value);
-                        populated = true;
+                        int col = kv.Key;
+                        string header = kv.Value;
+                        string normalized = Normalize(header);
+
+                        if (!props.TryGetValue(normalized, out PropertyInfo prop))
+                            continue;
+
+                        var cell = worksheet.Cells[row, col];
+                        string text = cell.Text?.Trim();
+                        object raw = cell.Value;
+
+                        object value = ConvertCellValue(prop.PropertyType, raw, text);
+                        if (value != null)
+                        {
+                            prop.SetValue(record, value);
+                            populated = true;
+                        }
+                    }
+
+                    if (populated) freshRecords.Add(record);
+                }
+            }
+            else if (extension == ".csv")
+            {
+                // BOM-aware reader
+                using var reader = new StreamReader(
+                    file.OpenReadStream(),
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+                    detectEncodingFromByteOrderMarks: true);
+
+                // Use CsvHelper to reliably parse commas inside quotes
+                var config = new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture)
+                {
+                    HasHeaderRecord = false,      // we'll find the real header ourselves
+                    Delimiter = ",",
+                    DetectColumnCountChanges = false,
+                    BadDataFound = null,
+                    MissingFieldFound = null,
+                    HeaderValidated = null,
+                };
+
+                using var csv = new CsvReader(reader, config);
+
+                string[]? headerRow = null;
+
+                Dictionary<int, PropertyInfo> columnToProperty = new();
+
+                var propByNormalized = typeof(ClientDetails)
+                    .GetProperties()
+                    .ToDictionary(p => Normalize(p.Name), p => p);
+
+                while (csv.Read())
+                {
+                    var row = csv.Parser.Record ?? Array.Empty<string>();
+                    if (row.Length == 0) continue;
+                    // var ssid = Normalize(row[0]);
+
+                    if (LabelEquals(row[0], "CCO USER ID"))
+                    {
+                        effectiveScoUserId = row[1]?.Trim();
+                        continue;
+                    }
+
+                    var norm = row.Select(Normalize).ToArray();
+
+                    bool looksLikeHeader =
+                        norm.Contains("productoffername") &&
+                        norm.Contains("subscriptionidcontractnumber") &&
+                        norm.Contains("status");
+
+                    if (looksLikeHeader)
+                    {
+                        headerRow = row;
+                        break;
                     }
                 }
 
-                if (populated) freshRecords.Add(record);
-            }
+                if (headerRow == null)
+                    throw new InvalidDataException("Could not find the table header row in the CSV.");
 
-            await using var tx = await _context.Database.BeginTransactionAsync();
-
-            var existing = await _context.UploadReports
-                .Include(r => r.Records)
-                .SingleOrDefaultAsync(r => r.ScoUserId == effectiveScoUserId);
-
-            if (existing == null)
-            {
-                var newParent = new UploadReport
+                // 2) Build a column → property map based on normalized names
+                for (int i = 0; i < headerRow.Length; i++)
                 {
-                    ScoUserId = effectiveScoUserId,
-                    ReportDate = reportDateParsed,
-                    FileName = file.Name,
-                    Records = new List<ClientDetails>()
-                };
-
-                foreach (var rec in freshRecords)
-                {
-                    newParent.Records.Add(rec);
+                    var h = headerRow[i] ?? string.Empty;
+                    var normalized = Normalize(h);
+                    if (propByNormalized.TryGetValue(normalized, out var prop))
+                    {
+                        columnToProperty[i] = prop;
+                    }
                 }
 
-                _context.UploadReports.Add(newParent);
-                await _context.SaveChangesAsync();
-                await tx.CommitAsync();
-                return newParent;
+                // 3) Read the data rows
+                while (csv.Read())
+                {
+                    var row = csv.Parser.Record ?? Array.Empty<string>();
+                    if (row.Length == 0) continue;
+
+                    var record = new ClientDetails();
+                    bool populated = false;
+
+                    foreach (var kv in columnToProperty)
+                    {
+                        int colIndex = kv.Key;
+                        var prop = kv.Value;
+
+                        string text = colIndex < row.Length ? row[colIndex]?.Trim() : null;
+
+                        object value = ConvertCellValue(prop.PropertyType, rawValue: null, text: text);
+
+                        if (value != null)
+                        {
+                            prop.SetValue(record, value);
+                            populated = true;
+                        }
+                    }
+
+
+
+                    if (populated)
+                        freshRecords.Add(record);
+                }
+
+                if (string.IsNullOrWhiteSpace(effectiveScoUserId))
+                    effectiveScoUserId = scoUserId;
+
+                reportDateParsed = DateTime.UtcNow;
             }
             else
             {
+                throw new NotSupportedException("Only .xlsx and .csv files are supported.");
+            }
 
-                if (existing.Records?.Count > 0)
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            var existing = await _context.UploadReports
+                  .Include(r => r.ClientDetails)
+                  .SingleOrDefaultAsync(r => r.ScoUserId == effectiveScoUserId);
+            if (existing == null)
+            {
+                var newParent = new UploadReports
                 {
-                    _context.ClientDetails.RemoveRange(existing.Records);
+                    ScoUserId = effectiveScoUserId,
+                    ReportDate = reportDateParsed,
+                    FileName = file.FileName,   // <- use FileName instead of Name
+                    ClientDetails = freshRecords
+                };
+
+                //foreach (var rec in freshRecords)
+                //{
+                //    newParent.Records.Add(rec);
+                //}
+
+                _context.UploadReports.Add(newParent);
+                await _context.SaveChangesAsync();
+
+                //  await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+                return newParent;
+            } else
+            {
+                if (existing.ClientDetails?.Count > 0)
+                {
+                    _context.ClientDetails.RemoveRange(existing.ClientDetails);
                     await _context.SaveChangesAsync();
                 }
 
-                foreach (var rec in freshRecords)
-                {
-                    existing.Records.Add(rec);
-                }
-
+                existing.ClientDetails = freshRecords;
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
                 return existing;
+
             }
+
+
         }
+ 
+
+
 
 
 
@@ -154,69 +271,52 @@ namespace ClientReport
                   .ToListAsync();
         }
 
-    public async Task<ClientDetails> UpdateAsync(
-        int id,
-        ClientDetails input,
-        ISet<string> providedFields,
-        IDictionary<string, IValueNode> nodeMap)
+        public async Task<ClientDetails> UpdateAsync(int id, ClientDetails input, List<string> providedFields)
         {
             var entity = await _context.ClientDetails.FindAsync(id);
-            var entry = _context.Entry(entity);
 
-            foreach (var prop in typeof(ClientDetails).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            if (entity == null)
+                throw new Exception("Client not found");
+
+            foreach (var field in providedFields)
             {
-                if (string.Equals(prop.Name, nameof(ClientDetails.Id), StringComparison.OrdinalIgnoreCase)) continue;
-                if (string.Equals(prop.Name, nameof(ClientDetails.UploadReportId), StringComparison.OrdinalIgnoreCase)) continue;
-                if (string.Equals(prop.Name, nameof(ClientDetails.UploadReport), StringComparison.OrdinalIgnoreCase)) continue;
+                var property = typeof(ClientDetails).GetProperty(field);
+                if (property == null)
+                    continue;
 
-                if (!providedFields.Contains(prop.Name)) continue;
-
-
-                var newValue = prop.GetValue(input);
-                entry.Property(prop.Name).CurrentValue = newValue;
+                var newValue = property.GetValue(input);
+                property.SetValue(entity, newValue);
             }
 
             await _context.SaveChangesAsync();
             return entity;
         }
 
-
-
-
         public async Task<bool> DeleteByScoUserIdAsync(string scoUserId)
         {
-            try
-            {
+            var report = await _context.UploadReports
+                .FirstOrDefaultAsync(x => x.ScoUserId == scoUserId);
 
-                var reports = await _context.UploadReports
-                    .Where(x => x.ScoUserId == scoUserId)
-                    .FirstOrDefaultAsync();
+            if (report == null)
+                return false;
 
-                _context.UploadReports.RemoveRange(reports);
-                var response = await _context.SaveChangesAsync();
+            var clientdetails = await _context.ClientDetails
+               .Where(x => x.UploadReportId == report.Id)
+               .ToListAsync();
 
-                var Clientdetails = await _context.ClientDetails
-                   .Where(x => x.UploadReportId == reports.Id)
-                   .ToListAsync();
-
-                _context.ClientDetails.RemoveRange(Clientdetails);
-                await _context.SaveChangesAsync();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                throw ex;
-
-            }
+            _context.ClientDetails.RemoveRange(clientdetails);
+            _context.UploadReports.Remove(report);
+            await _context.SaveChangesAsync();
+            return true;
         }
 
-
+        #region private
 
         private int FindHeaderRow(ExcelWorksheet ws, int maxRow)
         {
             var expectedHeaders = new[]
             {
-                "Product", "Description", "Subscription", "Status", "Start", "End", "Renewal"
+                "Product", "Description", "Subscription", "Status", "Start Date", "End Date", "Renewal"
             };
 
             for (int row = 1; row <= maxRow; row++)
@@ -232,7 +332,7 @@ namespace ClientReport
                         matches++;
                 }
 
-                if (matches >= 3) 
+                if (matches >= 3)
                     return row;
             }
 
@@ -242,6 +342,7 @@ namespace ClientReport
 
         private string Normalize(string header)
         {
+            if (header == null) return string.Empty;
             return string.Concat(header
                 .Where(char.IsLetterOrDigit))
                 .ToLower();
@@ -318,13 +419,15 @@ namespace ClientReport
             return null;
         }
 
-        private bool LabelEquals(string cellText, string expected)
+        private bool LabelEquals(string? cellText, string expected)
         {
-            string Normalize(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-            return Normalize(cellText) == Normalize(expected);
+            string NormalizeLocal(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(cellText)) return false;
+            return NormalizeLocal(cellText) == NormalizeLocal(expected);
         }
-
+        #endregion
 
     }
+
 
 }

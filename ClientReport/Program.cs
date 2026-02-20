@@ -6,7 +6,9 @@ using OfficeOpenXml;
 var builder = WebApplication.CreateBuilder(args);
 
 
-
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
@@ -16,17 +18,17 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped<IClientReportService, ClientReportService>();
 
 
-builder.Services
-    .AddGraphQLServer()
-    .AddQueryType<Query>()
-    .AddMutationType<Mutation>()
-    .AddProjections()
-    .AddFiltering()
-    .AddSorting()
-                                  // <-- required for file uploads
-    .ModifyRequestOptions(o => o.IncludeExceptionDetails = true)  // <— show full errors
-    .InitializeOnStartup()
-     .AddType<UploadType>();
+//builder.Services
+//    .AddGraphQLServer()
+//    .AddQueryType<Query>()
+//    .AddMutationType<Mutation>()
+//    .AddProjections()
+//    .AddFiltering()
+//    .AddSorting()
+//                                  // <-- required for file uploads
+//    .ModifyRequestOptions(o => o.IncludeExceptionDetails = true)  // <— show full errors
+//    .InitializeOnStartup()
+//     .AddType<UploadType>();
 ExcelPackage.License.SetNonCommercialPersonal("clientReport");
 
 
@@ -35,22 +37,16 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.UseDeveloperExceptionPage();
+    app.UseSwagger();
+    app.UseSwaggerUI();
 }
 
 
 
-app.MapGraphQL("/graphql")
-   .WithOptions(new GraphQLServerOptions
-   {
-       // ↓ allows uploads without the preflight header (DEV ONLY)
-       EnforceMultipartRequestsPreflightHeader = false
-   });
+app.UseHttpsRedirection();
+app.UseAuthorization();
 
-//app.UseHttpsRedirection();
+app.MapControllers();
 
-//app.UseAuthorization();
-
-//app.MapControllers();
 
 app.Run();
