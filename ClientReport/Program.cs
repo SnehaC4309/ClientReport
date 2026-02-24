@@ -1,4 +1,5 @@
 using ClientReport;
+using ClientReport.Entities;
 using HotChocolate.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;

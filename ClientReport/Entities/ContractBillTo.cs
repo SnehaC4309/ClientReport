@@ -7,8 +7,6 @@ public partial class ContractBillTo
 {
     public string ContractBillToId { get; set; } = null!;
 
-    public int? CustomerProductId { get; set; }
-
     public string? ContractBillToName { get; set; }
 
     public string? ContractBillToGuId { get; set; }
@@ -27,5 +25,7 @@ public partial class ContractBillTo
 
     public string? ContractBillToZipPostalCode { get; set; }
 
-    public virtual CustomerProduct? CustomerProduct { get; set; }
+    public int? OrderId { get; set; }
+
+    public virtual CustomerOrder? Order { get; set; }
 }

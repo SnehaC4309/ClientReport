@@ -13,6 +13,4 @@ public partial class UploadReports
 
     public string FileName { get; set; } = null!;
 
-    public virtual ICollection<ClientDetails> ClientDetails { get; set; } = new List<ClientDetails>();
-
-}
+ }

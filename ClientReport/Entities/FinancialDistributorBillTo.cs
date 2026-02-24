@@ -7,8 +7,6 @@ public partial class FinancialDistributorBillTo
 {
     public string FinancialDistributorBillToId { get; set; } = null!;
 
-    public int? CustomerProductId { get; set; }
-
     public string? FinancialDistributorBillToName { get; set; }
 
     public string? FinancialDistributorBillToGuId { get; set; }
@@ -27,5 +25,7 @@ public partial class FinancialDistributorBillTo
 
     public string? FinancialDistributorBillToZipPostalCode { get; set; }
 
-    public virtual CustomerProduct? CustomerProduct { get; set; }
+    public int? OrderId { get; set; }
+
+    public virtual CustomerOrder? Order { get; set; }
 }

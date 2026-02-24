@@ -33,7 +33,5 @@ public partial class Customer
 
     public virtual ICollection<CustomerOrder> CustomerOrder { get; set; } = new List<CustomerOrder>();
 
-    public virtual ICollection<CustomerProduct> CustomerProduct { get; set; } = new List<CustomerProduct>();
-
     public virtual ICollection<Subscription> Subscription { get; set; } = new List<Subscription>();
 }

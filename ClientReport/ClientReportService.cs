@@ -215,10 +215,9 @@ namespace ClientReport
                 throw new NotSupportedException("Only .xlsx and .csv files are supported.");
             }
 
-            await using var tx = await _context.Database.BeginTransactionAsync();
             var existing = await _context.UploadReports
-                  .Include(r => r.ClientDetails)
-                  .SingleOrDefaultAsync(r => r.ScoUserId == effectiveScoUserId);
+        .SingleOrDefaultAsync(r => r.ScoUserId == effectiveScoUserId);
+
             if (existing == null)
             {
                 var newParent = new UploadReports
@@ -226,38 +225,53 @@ namespace ClientReport
                     ScoUserId = effectiveScoUserId,
                     ReportDate = reportDateParsed,
                     FileName = file.FileName,   // <- use FileName instead of Name
-                    ClientDetails = freshRecords
+
                 };
-
-                //foreach (var rec in freshRecords)
-                //{
-                //    newParent.Records.Add(rec);
-                //}
-
                 _context.UploadReports.Add(newParent);
                 await _context.SaveChangesAsync();
 
-                //  await _context.SaveChangesAsync();
-                await tx.CommitAsync();
-                return newParent;
-            } else
-            {
-                if (existing.ClientDetails?.Count > 0)
-                {
-                    _context.ClientDetails.RemoveRange(existing.ClientDetails);
-                    await _context.SaveChangesAsync();
-                }
-
-                existing.ClientDetails = freshRecords;
+                foreach (var rec in freshRecords)
+                    rec.UploadReportId = newParent.Id;
+                await _context.AddRangeAsync(freshRecords);
                 await _context.SaveChangesAsync();
-                await tx.CommitAsync();
+
+
+
+
+
+
+                // Persist related entities based on the saved ClientDetails
+                await PersistRelatedEntitiesAsync(freshRecords);
+
+                return newParent;
+            }
+            else
+            {
+                _context.Database.SetCommandTimeout(120);
+
+                await _context.ClientDetails
+                    .Where(cd => cd.UploadReportId == existing.Id)
+                    .ExecuteDeleteAsync();
+
+                // Good practice: Reset it back to default (null) or 30
+                _context.Database.SetCommandTimeout(null);
+
+
+                foreach (var rec in freshRecords)
+                    rec.UploadReportId = existing.Id;
+
+                await _context.AddRangeAsync(freshRecords);
+                await _context.SaveChangesAsync();
+
+                await PersistRelatedEntitiesAsync(freshRecords);
+
                 return existing;
 
             }
 
 
         }
- 
+
 
 
 
@@ -310,7 +324,459 @@ namespace ClientReport
             return true;
         }
 
-        #region private
+      
+        //#region Mapping Helpers
+
+        //private void MapProductData(Product p, ClientDetails cd)
+        //{
+        //    p.Description = cd.Description;
+        //    p.MajorMinor = cd.MajorMinor;
+        //    p.InstanceNumber = cd.InstanceNumber;
+        //    p.ParentInstanceNumber = cd.ParentInstanceNumber;
+        //    p.PakSerialNumber = cd.PakSerialNumber;
+        //    p.ParentPakSerialNumber = cd.ParentPakSerialNumber;
+        //    p.ProductFamily = cd.ProductFamily;
+        //    p.ProductGroup = cd.ProductGroup;
+        //    p.ProductSubType = cd.ProductSubType;
+        //    p.Quantity = TryParseInt(cd.Quantity);
+        //    p.TotalNetPrice = cd.TotalNetPrice;
+        //    p.MonthlyCost = cd.MonthlyCost;
+        //    p.Currency = cd.Currency;
+        //    p.ServiceLevelOfferType = cd.ServiceLevelOfferType;
+        //    p.LastDateOfSupport = cd.LastDateOfSupport;
+        //    p.LastDateOfSale = cd.LastDateOfSale;
+        //    p.ShipDate = cd.ShipDate;
+        //    p.SiteUrl = cd.SiteUrl;
+        //    p.ConsumptionHealth = cd.ConsumptionHealth;
+        //    p.NextTrueForward = cd.NextTrueForward;
+        //    p.EligibleForQuoting = cd.EligibleForQuoting;
+        //    p.ReasonForIneligibility = cd.ReasonForIneligibility;
+        //    p.CustomerSuccessManager = cd.CustomerSuccessManager;
+        //    p.CustomerSuccessManagerEmail = cd.CustomerSuccessManagerEmail;
+        //    p.PartnerSuccessManager = cd.PartnerSuccessManager;
+        //    p.PartnerSuccessManagerEmail = cd.PartnerSuccessManagerEmail;
+        //    p.SalesOwner = cd.SalesOwner;
+        //    p.SalesOwnerEmail = cd.SalesOwnerEmail;
+        //}
+
+        //private void MapCustomerData(Customer c, ClientDetails cd)
+        //{
+        //    c.EndCustomerName = cd.EndCustomerName;
+        //    c.EndCustomerGu = cd.EndCustomerGu;
+        //    c.EndCustomerGuName = cd.EndCustomerGuName;
+        //    c.EndCustomerAddress = cd.EndCustomerAddress;
+        //    c.EndCustomerCity = cd.EndCustomerCity;
+        //    c.EndCustomerState = cd.EndCustomerState;
+        //    c.EndCustomerProvince = cd.EndCustomerProvince;
+        //    c.EndCustomerCounty = cd.EndCustomerCounty;
+        //    c.EndCustomerCountryRegion = cd.EndCustomerCountryRegion;
+        //    c.EndCustomerZipPostalCode = cd.EndCustomerZipPostalCode;
+        //}
+
+        //private void MapContractBillToData(ContractBillTo cbt, ClientDetails cd)
+        //{
+        //    cbt.ContractBillToName = cd.ContractBillToName;
+        //    cbt.ContractBillToAddress = cd.ContractBillToAddress;
+        //    cbt.ContractBillToCity = cd.ContractBillToCity;
+        //    cbt.ContractBillToState = cd.ContractBillToState;
+        //    cbt.ContractBillToCountryRegion = cd.ContractBillToCountryRegion;
+        //    cbt.ContractBillToZipPostalCode = cd.ContractBillToZipPostalCode;
+        //}
+
+        //private void MapShipToData(ProductShipTo pst, ClientDetails cd)
+        //{
+        //    pst.ProductShipToName = cd.ProductShipToName;
+        //    pst.ProductShipToAddress = cd.ProductShipToAddress;
+        //    pst.ProductShipToCity = cd.ProductShipToCity;
+        //    pst.ProductShipToState = cd.ProductShipToState;
+        //    pst.ProductShipToProvince = cd.ProductShipToProvince;
+        //    pst.ProductShipToCounty = cd.ProductShipToCounty;
+        //    pst.ProductShipToCountryRegion = cd.ProductShipToCountryRegion;
+        //    pst.ProductShipToPostalCode = cd.ProductShipToPostalCode;
+        //}
+
+        //private void MapFinancialData(FinancialDistributorBillTo fdb, ClientDetails cd)
+        //{
+        //    fdb.FinancialDistributorBillToName = cd.FinancialDistributorBillToName;
+        //    fdb.FinancialDistributorBillToAddress = cd.FinancialDistributorBillToAddress;
+        //    fdb.FinancialDistributorBillToCity = cd.FinancialDistributorBillToCity;
+        //    fdb.FinancialDistributorBillToState = cd.FinancialDistributorBillToState;
+        //    fdb.FinancialDistributorBillToProvince = cd.FinancialDistributorBillToProvince;
+        //    fdb.FinancialDistributorBillToCountryRegion = cd.FinancialDistributorBillToCountryRegion;
+        //    fdb.FinancialDistributorBillToZipPostalCode = cd.FinancialDistributorBillToZipPostalCode;
+        //    fdb.FinancialDistributorBillToGuId = cd.FinancialDistributorBillToGuId;
+        //    fdb.FinancialDistributorBillToGuName = cd.FinancialDistributorBillToGuName;
+        //}
+
+
+        private async Task PersistRelatedEntitiesAsync(IEnumerable<ClientDetails> clientDetails)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+
+            try
+            {
+
+                var products = new Product();
+                var customers = new Customer();
+                var orders = new CustomerOrder();
+                var subscriptions = new Subscription();
+                var contractBillTos = new ContractBillTo();
+                var shipTos = new ProductShipTo();
+                var financials = new FinancialDistributorBillTo();
+                var warranties = new Warranty();
+                var orderItems = new OrderItem();
+                var customerDict = new Dictionary<string, Customer>();
+                var subscriberDict = new Dictionary<string, Subscription>();
+                var orderDict = new Dictionary<string, CustomerOrder>();
+
+
+
+                foreach (var cd in clientDetails)
+                {
+                    // product
+
+                    if (!string.IsNullOrWhiteSpace(cd.ProductOfferName) ||
+                        !string.IsNullOrWhiteSpace(cd.ServiceSku))
+                    {
+                        Product existing = await _context.Product
+                              .FirstOrDefaultAsync(p =>
+                                  p.ProductOfferName == cd.ProductOfferName &&
+                                  p.ServiceSku == cd.ServiceSku);
+
+
+                        products = new Product
+                        {
+                            ProductOfferName = cd.ProductOfferName,
+                            Description = cd.Description,
+                            ServiceSku = cd.ServiceSku,
+                            MajorMinor = cd.MajorMinor,
+                            InstanceNumber = cd.InstanceNumber,
+                            ParentInstanceNumber = cd.ParentInstanceNumber,
+                            PakSerialNumber = cd.PakSerialNumber,
+                            ParentPakSerialNumber = cd.ParentPakSerialNumber,
+                            ProductFamily = cd.ProductFamily,
+                            ProductGroup = cd.ProductGroup,
+                            ProductSubType = cd.ProductSubType,
+                            Quantity = TryParseInt(cd.Quantity),
+                            TotalNetPrice = cd.TotalNetPrice,
+                            MonthlyCost = cd.MonthlyCost,
+                            Currency = cd.Currency,
+                            ServiceLevelOfferType = cd.ServiceLevelOfferType,
+                            LastDateOfSupport = cd.LastDateOfSupport,
+                            LastDateOfSale = cd.LastDateOfSale,
+                            ShipDate = cd.ShipDate,
+                            SiteUrl = cd.SiteUrl,
+                            ConsumptionHealth = cd.ConsumptionHealth,
+                            NextTrueForward = cd.NextTrueForward,
+                            EligibleForQuoting = cd.EligibleForQuoting,
+                            ReasonForIneligibility = cd.ReasonForIneligibility,
+                            CustomerSuccessManager = cd.CustomerSuccessManager,
+                            CustomerSuccessManagerEmail = cd.CustomerSuccessManagerEmail,
+                            PartnerSuccessManager = cd.PartnerSuccessManager,
+                            PartnerSuccessManagerEmail = cd.PartnerSuccessManagerEmail,
+                            SalesOwner = cd.SalesOwner,
+                            SalesOwnerEmail = cd.SalesOwnerEmail,
+                        };
+                        if (existing == null)
+                        {
+                            _context.Product.Add(products);
+                            _context.SaveChanges(); // Save to get the ProductId for relationships
+
+
+                        }
+                        else
+                        {
+                            products.ProductId = existing.ProductId;
+                            existing = products;
+                            _context.Update(existing);
+                            _context.SaveChanges();
+                        }
+                    }
+
+                    // customer
+
+
+                    if (!string.IsNullOrWhiteSpace(cd.EndCustomerId))
+                    {
+                        if (!customerDict.TryGetValue(cd.EndCustomerId, out var customer))
+                        {
+                            var existing = await _context.Customer
+                                 .FirstOrDefaultAsync(x => x.EndCustomerId == cd.EndCustomerId);
+
+                            if (existing == null)
+                            {
+                                customers = new Customer
+                                {
+                                    EndCustomerId = cd.EndCustomerId,
+                                    EndCustomerName = cd.EndCustomerName,
+                                    EndCustomerGu = cd.EndCustomerGu,
+                                    EndCustomerGuName = cd.EndCustomerGuName,
+                                    EndCustomerAddress = cd.EndCustomerAddress,
+                                    EndCustomerCity = cd.EndCustomerCity,
+                                    EndCustomerState = cd.EndCustomerState,
+                                    EndCustomerProvince = cd.EndCustomerProvince,
+                                    EndCustomerCounty = cd.EndCustomerCounty,
+                                    EndCustomerCountryRegion = cd.EndCustomerCountryRegion,
+                                    EndCustomerZipPostalCode = cd.EndCustomerZipPostalCode
+
+                                };
+
+                                _context.Customer.Add(customers);
+                                _context.SaveChanges();
+
+
+
+                                customerDict[cd.EndCustomerId] = customers;
+                            }
+                        }
+
+                        // order
+                        CustomerOrder? order = null;
+
+                        if (!string.IsNullOrWhiteSpace(cd.SoNumber))
+                        {
+
+                            if (!orderDict.TryGetValue(cd.SoNumber, out var customerOrder))
+                            {
+
+                                var existing = await _context.CustomerOrder.AsNoTracking()
+                                .FirstOrDefaultAsync(o => o.SoNumber == cd.SoNumber);
+
+                                if (existing == null)
+                                {
+                                    orders = new CustomerOrder
+                                    {
+                                        CustomerId = customers.EndCustomerId,
+                                        SoNumber = cd.SoNumber,
+                                        PoNumber = cd.PoNumber,
+                                        Currency = cd.Currency,
+                                        TotalAmount = cd.TotalNetPrice ?? 0,
+                                        OrderDate = DateTime.UtcNow,
+                                        Status = cd.Status,
+                                        WebOrderId = cd.WebOrderId,
+                                        CreatedDate = DateTime.UtcNow,
+
+
+                                    };
+
+                                    _context.CustomerOrder.Add(orders);
+                                    _context.SaveChanges();
+
+                                    orderDict[cd.SoNumber] = orders;
+                                }
+                            }
+
+                        }
+
+                        // order item
+                        if (products != null)
+                        {
+                            var orderItem = await _context.OrderItem
+                                .FirstOrDefaultAsync(oi =>
+                                    oi.OrderId == orders.OrderId &&
+                                    oi.ProductId == products.ProductId);
+
+                            if (orderItem == null)
+                            {
+                                orderItem = new OrderItem
+                                {
+                                    OrderId = orders.OrderId,
+                                    ProductId = products.ProductId,
+                                    Quantity = TryParseInt(cd.Quantity) ?? 1,
+                                    UnitPrice = cd.MonthlyCost ?? 0,
+                                    TotalPrice = cd.TotalNetPrice ?? 0,
+                                    Order = orders,
+                                    Product = products
+                                };
+
+                                await _context.OrderItem.AddAsync(orderItem);
+                                _context.SaveChanges();
+                            }
+                        }
+
+                        // subscription
+                        Subscription? subscription = null;
+
+
+                        if (!string.IsNullOrWhiteSpace(cd.SubscriptionIdContractNumber))
+                        {
+                            if (!subscriberDict.TryGetValue(cd.SubscriptionIdContractNumber, out var subscribe))
+                            {
+
+                                subscription = await _context.Subscription.AsNoTracking()
+                                .FirstOrDefaultAsync(s =>
+                                    s.SubscriptionIdContractNumber == cd.SubscriptionIdContractNumber);
+
+                                if (subscription == null)
+                                {
+                                    subscription = new Subscription
+                                    {
+                                        SubscriptionIdContractNumber = cd.SubscriptionIdContractNumber,
+                                        EndCustomerId = cd.EndCustomerId,
+                                        StartDate = cd.StartDate,
+                                        EndDate = cd.EndDate,
+                                        Status = cd.Status,
+                                        AutoRenewalTerm = cd.AutoRenewalTerm,
+                                        BillingFrequency = cd.BillingFrequency,
+                                        RenewalDate = cd.RenewalDate,
+                                        Product = products,
+
+
+
+                                    };
+
+                                    await _context.Subscription.AddAsync(subscription);
+                                    _context.SaveChanges();
+                                }
+
+
+                                subscriberDict[cd.SubscriptionIdContractNumber] = subscription;
+
+                            }
+                        }
+
+
+
+                        // billto / shipto / financial distributor
+                        if (order != null)
+                        {
+                            if (!string.IsNullOrWhiteSpace(cd.ContractBillToId))
+                            {
+                                var existing = await _context.ContractBillTo.FindAsync(cd.ContractBillToId);
+
+                                if (existing == null)
+                                {
+                                    ContractBillTo contractBillTo = new ContractBillTo
+                                    {
+                                        ContractBillToId = cd.ContractBillToId,
+                                        OrderId = orders.OrderId,
+                                        ContractBillToName = cd.ContractBillToName,
+                                        ContractBillToAddress = cd.ContractBillToAddress,
+                                        ContractBillToCity = cd.ContractBillToCity,
+                                        ContractBillToState = cd.ContractBillToState,
+                                        ContractBillToProvince = cd.ContractBillToProvince,
+                                        ContractBillToCountryRegion = cd.ContractBillToCountryRegion,
+                                        ContractBillToZipPostalCode = cd.ContractBillToZipPostalCode,
+                                        ContractBillToGuId = cd.ContractBillToGuId,
+                                        ContractBillToGuName = cd.ContractBillToGuName,
+                                        Order = orders
+
+                                    };
+
+                                    await _context.ContractBillTo.AddAsync(contractBillTo);
+                                    _context.SaveChanges();
+                                }
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(cd.ProductShipToId))
+                            {
+                                var existing = await _context.ProductShipTo.FindAsync(cd.ProductShipToId);
+
+                                if (existing == null)
+                                {
+                                    ProductShipTo productShipTo = new ProductShipTo
+                                    {
+                                        ProductShipToId = cd.ProductShipToId,
+                                        OrderId = orders.OrderId,
+                                        ProductShipToName = cd.ProductShipToName,
+                                        ProductShipToAddress = cd.ProductShipToAddress,
+                                        ProductShipToCity = cd.ProductShipToCity,
+                                        ProductShipToState = cd.ProductShipToState,
+                                        ProductShipToProvince = cd.ProductShipToProvince,
+                                        ProductShipToCounty = cd.ProductShipToCounty,
+                                        ProductShipToCountryRegion = cd.ProductShipToCountryRegion,
+                                        ProductShipToPostalCode = cd.ProductShipToPostalCode,
+                                        Order = orders
+
+                                    };
+
+                                    await _context.ProductShipTo.AddAsync(productShipTo);
+                                    _context.SaveChanges();
+                                }
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(cd.FinancialDistributorBillToId))
+                            {
+                                var existing = await _context.FinancialDistributorBillTo
+                                    .FindAsync(cd.FinancialDistributorBillToId);
+
+                                if (existing == null)
+                                {
+                                    FinancialDistributorBillTo financialDistributorBillTo = new FinancialDistributorBillTo
+                                    {
+                                        FinancialDistributorBillToId = cd.FinancialDistributorBillToId,
+                                        OrderId = orders.OrderId,
+                                        FinancialDistributorBillToName = cd.FinancialDistributorBillToName,
+                                        FinancialDistributorBillToAddress = cd.FinancialDistributorBillToAddress,
+                                        FinancialDistributorBillToCity = cd.FinancialDistributorBillToCity,
+                                        FinancialDistributorBillToState = cd.FinancialDistributorBillToState,
+                                        FinancialDistributorBillToProvince = cd.FinancialDistributorBillToProvince,
+                                        FinancialDistributorBillToCountryRegion = cd.FinancialDistributorBillToCountryRegion,
+                                        FinancialDistributorBillToZipPostalCode = cd.FinancialDistributorBillToZipPostalCode,
+                                        FinancialDistributorBillToGuId = cd.FinancialDistributorBillToGuId,
+                                        FinancialDistributorBillToGuName = cd.FinancialDistributorBillToGuName,
+                                        Order = orders
+
+                                    };
+
+                                    await _context.FinancialDistributorBillTo.AddAsync(financialDistributorBillTo);
+                                    _context.SaveChanges();
+                                }
+                            }
+                        }
+
+                        // warranty
+                        if (
+                            (!string.IsNullOrWhiteSpace(cd.WarrantyType) ||
+                             cd.WarrantyEndDate != null))
+                        {
+                            var existingWarranty = await _context.Warranty
+                                .FirstOrDefaultAsync(w =>
+                                    w.OrderId == orders.OrderId &&
+                                    w.WarrantyType == cd.WarrantyType);
+
+                            if (existingWarranty == null)
+                            {
+                                Warranty warranty = new Warranty
+                                {
+                                    OrderId = orders.OrderId,
+                                    WarrantyType = cd.WarrantyType,
+                                    WarrantyStatus = cd.WarrantyStatus,
+                                    WarrantyEndDate = cd.WarrantyEndDate,
+                                    Order = order
+                                };
+
+                                await _context.Warranty.AddAsync(warranty);
+                                _context.SaveChanges();
+                            }
+                        }
+                    }
+
+
+                }
+                await _context.SaveChangesAsync();
+                // Commit the transaction
+                await transaction.CommitAsync();
+            }
+            catch (Exception ex)
+            {
+
+                // Log the exception
+                throw new Exception("Failed to save client details and related entities.", ex);
+            }
+        }
+        private static int? TryParseInt(string? s)
+        {
+            if (int.TryParse(s, out var i)) return i;
+            return null;
+        }
+
+        private static int TryParseGuidToInt(string? s)
+        {
+            // best-effort conversion; replace with proper mapping for your schema
+            if (int.TryParse(s, out var i)) return i;
+            return 0;
+        }
 
         private int FindHeaderRow(ExcelWorksheet ws, int maxRow)
         {
@@ -359,7 +825,16 @@ namespace ClientReport
                 return text;
 
             if (t == typeof(int))
-                return int.TryParse(text, out var i) ? i : null;
+            {
+                // First try parsing from text
+                if (int.TryParse(text, out var i)) return i;
+
+                // Then try rawValue if it's numeric
+                if (rawValue is double d) return (int)d;
+                if (rawValue is int di) return di;
+
+                return null;
+            }
 
             if (t == typeof(decimal))
                 return decimal.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var d) ? d : null;
@@ -425,7 +900,7 @@ namespace ClientReport
             if (string.IsNullOrWhiteSpace(cellText)) return false;
             return NormalizeLocal(cellText) == NormalizeLocal(expected);
         }
-        #endregion
+
 
     }
 

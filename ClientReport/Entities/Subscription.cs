@@ -23,8 +23,6 @@ public partial class Subscription
 
     public string? AutoRenewalTerm { get; set; }
 
-    public virtual ICollection<CustomerProduct> CustomerProduct { get; set; } = new List<CustomerProduct>();
-
     public virtual Customer? EndCustomer { get; set; }
 
     public virtual Product? Product { get; set; }

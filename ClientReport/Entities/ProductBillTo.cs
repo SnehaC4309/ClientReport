@@ -7,8 +7,6 @@ public partial class ProductBillTo
 {
     public string ProductBillToId { get; set; } = null!;
 
-    public int? CustomerProductId { get; set; }
-
     public string? ProductBillToName { get; set; }
 
     public string? ProductBillToAddress { get; set; }
@@ -25,5 +23,7 @@ public partial class ProductBillTo
 
     public string? ProductBillToPostalCode { get; set; }
 
-    public virtual CustomerProduct? CustomerProduct { get; set; }
+    public int? OrderId { get; set; }
+
+    public virtual CustomerOrder? Order { get; set; }
 }

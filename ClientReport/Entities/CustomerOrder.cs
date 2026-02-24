@@ -25,7 +25,17 @@ public partial class CustomerOrder
 
     public DateTime? CreatedDate { get; set; }
 
+    public virtual ICollection<ContractBillTo> ContractBillTo { get; set; } = new List<ContractBillTo>();
+
     public virtual Customer Customer { get; set; } = null!;
 
+    public virtual ICollection<FinancialDistributorBillTo> FinancialDistributorBillTo { get; set; } = new List<FinancialDistributorBillTo>();
+
     public virtual ICollection<OrderItem> OrderItem { get; set; } = new List<OrderItem>();
+
+    public virtual ICollection<ProductBillTo> ProductBillTo { get; set; } = new List<ProductBillTo>();
+
+    public virtual ICollection<ProductShipTo> ProductShipTo { get; set; } = new List<ProductShipTo>();
+
+    public virtual ICollection<Warranty> Warranty { get; set; } = new List<Warranty>();
 }

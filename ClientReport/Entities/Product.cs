@@ -39,12 +39,6 @@ public partial class Product
 
     public string? ServiceLevelOfferType { get; set; }
 
-    public string? WarrantyType { get; set; }
-
-    public string? WarrantyStatus { get; set; }
-
-    public DateTime? WarrantyEndDate { get; set; }
-
     public DateTime? LastDateOfSupport { get; set; }
 
     public DateTime? LastDateOfSale { get; set; }
@@ -72,8 +66,6 @@ public partial class Product
     public string? SalesOwner { get; set; }
 
     public string? SalesOwnerEmail { get; set; }
-
-    public virtual ICollection<CustomerProduct> CustomerProduct { get; set; } = new List<CustomerProduct>();
 
     public virtual ICollection<OrderItem> OrderItem { get; set; } = new List<OrderItem>();
 

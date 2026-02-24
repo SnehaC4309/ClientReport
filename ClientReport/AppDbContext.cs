@@ -1,9 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
-using ClientReport.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace ClientReport;
+namespace ClientReport.Entities;
 
 public partial class AppDbContext : DbContext
 {
@@ -16,8 +15,6 @@ public partial class AppDbContext : DbContext
     {
     }
 
-    public virtual DbSet<Address> Address { get; set; }
-
     public virtual DbSet<ClientDetails> ClientDetails { get; set; }
 
     public virtual DbSet<ContractBillTo> ContractBillTo { get; set; }
@@ -25,8 +22,6 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<Customer> Customer { get; set; }
 
     public virtual DbSet<CustomerOrder> CustomerOrder { get; set; }
-
-    public virtual DbSet<CustomerProduct> CustomerProduct { get; set; }
 
     public virtual DbSet<FinancialDistributorBillTo> FinancialDistributorBillTo { get; set; }
 
@@ -42,24 +37,17 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<UploadReports> UploadReports { get; set; }
 
+    public virtual DbSet<Warranty> Warranty { get; set; }
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         => optionsBuilder.UseSqlServer("name=ConnectionStrings:DefaultConnection");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Address>(entity =>
-        {
-            entity.HasKey(e => e.AddressId).HasName("PK__Address__091C2AFBE20A1E34");
-
-            entity.Property(e => e.City).HasMaxLength(200);
-            entity.Property(e => e.Country).HasMaxLength(200);
-            entity.Property(e => e.State).HasMaxLength(200);
-            entity.Property(e => e.Street).HasMaxLength(500);
-            entity.Property(e => e.ZipPostalCode).HasMaxLength(50);
-        });
-
         modelBuilder.Entity<ClientDetails>(entity =>
         {
+            entity.HasIndex(e => e.UploadReportId, "IX_ClientDetails_UploadReportId");
+
             entity.Property(e => e.AutoRenewalTerm).HasMaxLength(500);
             entity.Property(e => e.BillingFrequency).HasMaxLength(500);
             entity.Property(e => e.CartonId).HasMaxLength(500);
@@ -162,7 +150,6 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.WarrantyType).HasMaxLength(500);
             entity.Property(e => e.WebOrderId).HasMaxLength(500);
 
-            entity.HasOne(d => d.UploadReport).WithMany(p => p.ClientDetails).HasForeignKey(d => d.UploadReportId);
         });
 
         modelBuilder.Entity<ContractBillTo>(entity =>
@@ -179,11 +166,10 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ContractBillToProvince).HasMaxLength(200);
             entity.Property(e => e.ContractBillToState).HasMaxLength(200);
             entity.Property(e => e.ContractBillToZipPostalCode).HasMaxLength(50);
-            entity.Property(e => e.CustomerProductId).HasColumnName("CustomerProductID");
 
-            entity.HasOne(d => d.CustomerProduct).WithMany(p => p.ContractBillTo)
-                .HasForeignKey(d => d.CustomerProductId)
-                .HasConstraintName("FK__ContractB__Custo__5BE2A6F2");
+            entity.HasOne(d => d.Order).WithMany(p => p.ContractBillTo)
+                .HasForeignKey(d => d.OrderId)
+                .HasConstraintName("FK_ContractBillTo_CustomerOrder");
         });
 
         modelBuilder.Entity<Customer>(entity =>
@@ -209,6 +195,8 @@ public partial class AppDbContext : DbContext
         {
             entity.HasKey(e => e.OrderId).HasName("PK__Customer__C3905BCF92F48284");
 
+            entity.HasIndex(e => e.CustomerId, "IX_CustomerOrder_CustomerId");
+
             entity.Property(e => e.CreatedDate)
                 .HasDefaultValueSql("(getdate())")
                 .HasColumnType("datetime");
@@ -227,46 +215,11 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Order_Customer");
         });
 
-        modelBuilder.Entity<CustomerProduct>(entity =>
-        {
-            entity.HasKey(e => e.CustomerProductId).HasName("PK__Customer__D0B6075746DA3B8C");
-
-            entity.Property(e => e.CustomerProductId).HasColumnName("CustomerProductID");
-            entity.Property(e => e.CreatedDate)
-                .HasDefaultValueSql("(getdate())")
-                .HasColumnType("datetime");
-            entity.Property(e => e.Currency).HasMaxLength(20);
-            entity.Property(e => e.EndCustomerId).HasMaxLength(100);
-            entity.Property(e => e.InstalledBaseStatus).HasMaxLength(200);
-            entity.Property(e => e.LastUpdated).HasColumnType("datetime");
-            entity.Property(e => e.MaintenancePoNumber).HasMaxLength(100);
-            entity.Property(e => e.MaintenanceSoNumber).HasMaxLength(100);
-            entity.Property(e => e.MonthlyCost).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.PoNumber).HasMaxLength(100);
-            entity.Property(e => e.SoNumber).HasMaxLength(100);
-            entity.Property(e => e.SubscriptionIdContractNumber).HasMaxLength(100);
-            entity.Property(e => e.TotalNetPrice).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.WebOrderId).HasMaxLength(100);
-
-            entity.HasOne(d => d.EndCustomer).WithMany(p => p.CustomerProduct)
-                .HasForeignKey(d => d.EndCustomerId)
-                .HasConstraintName("FK__CustomerP__EndCu__571DF1D5");
-
-            entity.HasOne(d => d.Product).WithMany(p => p.CustomerProduct)
-                .HasForeignKey(d => d.ProductId)
-                .HasConstraintName("FK__CustomerP__Produ__5812160E");
-
-            entity.HasOne(d => d.SubscriptionIdContractNumberNavigation).WithMany(p => p.CustomerProduct)
-                .HasForeignKey(d => d.SubscriptionIdContractNumber)
-                .HasConstraintName("FK__CustomerP__Subsc__59063A47");
-        });
-
         modelBuilder.Entity<FinancialDistributorBillTo>(entity =>
         {
             entity.HasKey(e => e.FinancialDistributorBillToId).HasName("PK__Financia__63805DD9CBF9988F");
 
             entity.Property(e => e.FinancialDistributorBillToId).HasMaxLength(100);
-            entity.Property(e => e.CustomerProductId).HasColumnName("CustomerProductID");
             entity.Property(e => e.FinancialDistributorBillToAddress).HasMaxLength(500);
             entity.Property(e => e.FinancialDistributorBillToCity).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToCountryRegion).HasMaxLength(200);
@@ -277,14 +230,18 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.FinancialDistributorBillToState).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToZipPostalCode).HasMaxLength(50);
 
-            entity.HasOne(d => d.CustomerProduct).WithMany(p => p.FinancialDistributorBillTo)
-                .HasForeignKey(d => d.CustomerProductId)
-                .HasConstraintName("FK__Financial__Custo__5EBF139D");
+            entity.HasOne(d => d.Order).WithMany(p => p.FinancialDistributorBillTo)
+                .HasForeignKey(d => d.OrderId)
+                .HasConstraintName("FK_FinancialDistributorBillTo_CustomerOrder");
         });
 
         modelBuilder.Entity<OrderItem>(entity =>
         {
             entity.HasKey(e => e.OrderItemId).HasName("PK__OrderIte__57ED06811A7F5E4D");
+
+            entity.HasIndex(e => e.OrderId, "IX_OrderItem_OrderId");
+
+            entity.HasIndex(e => e.ProductId, "IX_OrderItem_ProductId");
 
             entity.Property(e => e.TotalPrice).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.UnitPrice).HasColumnType("decimal(18, 2)");
@@ -331,9 +288,6 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ShipDate).HasColumnType("datetime");
             entity.Property(e => e.SiteUrl).HasMaxLength(500);
             entity.Property(e => e.TotalNetPrice).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.WarrantyEndDate).HasColumnType("datetime");
-            entity.Property(e => e.WarrantyStatus).HasMaxLength(200);
-            entity.Property(e => e.WarrantyType).HasMaxLength(200);
         });
 
         modelBuilder.Entity<ProductBillTo>(entity =>
@@ -341,7 +295,6 @@ public partial class AppDbContext : DbContext
             entity.HasKey(e => e.ProductBillToId).HasName("PK__ProductB__80DA6E65BE201D66");
 
             entity.Property(e => e.ProductBillToId).HasMaxLength(100);
-            entity.Property(e => e.CustomerProductId).HasColumnName("CustomerProductID");
             entity.Property(e => e.ProductBillToAddress).HasMaxLength(500);
             entity.Property(e => e.ProductBillToCity).HasMaxLength(200);
             entity.Property(e => e.ProductBillToCountryRegion).HasMaxLength(200);
@@ -351,9 +304,9 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ProductBillToProvince).HasMaxLength(200);
             entity.Property(e => e.ProductBillToState).HasMaxLength(200);
 
-            entity.HasOne(d => d.CustomerProduct).WithMany(p => p.ProductBillTo)
-                .HasForeignKey(d => d.CustomerProductId)
-                .HasConstraintName("FK__ProductBi__Custo__619B8048");
+            entity.HasOne(d => d.Order).WithMany(p => p.ProductBillTo)
+                .HasForeignKey(d => d.OrderId)
+                .HasConstraintName("FK_ProductBillTo_CustomerOrder");
         });
 
         modelBuilder.Entity<ProductShipTo>(entity =>
@@ -361,7 +314,6 @@ public partial class AppDbContext : DbContext
             entity.HasKey(e => e.ProductShipToId).HasName("PK__ProductS__C328B9AA1ED49E76");
 
             entity.Property(e => e.ProductShipToId).HasMaxLength(100);
-            entity.Property(e => e.CustomerProductId).HasColumnName("CustomerProductID");
             entity.Property(e => e.ProductShipToAddress).HasMaxLength(500);
             entity.Property(e => e.ProductShipToCity).HasMaxLength(200);
             entity.Property(e => e.ProductShipToCountryRegion).HasMaxLength(200);
@@ -371,14 +323,18 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ProductShipToProvince).HasMaxLength(200);
             entity.Property(e => e.ProductShipToState).HasMaxLength(200);
 
-            entity.HasOne(d => d.CustomerProduct).WithMany(p => p.ProductShipTo)
-                .HasForeignKey(d => d.CustomerProductId)
-                .HasConstraintName("FK__ProductSh__Custo__6477ECF3");
+            entity.HasOne(d => d.Order).WithMany(p => p.ProductShipTo)
+                .HasForeignKey(d => d.OrderId)
+                .HasConstraintName("FK_ProductShipTo_CustomerOrder");
         });
 
         modelBuilder.Entity<Subscription>(entity =>
         {
             entity.HasKey(e => e.SubscriptionIdContractNumber).HasName("PK__Subscrip__C0232F32E532D6EA");
+
+            entity.HasIndex(e => e.EndCustomerId, "IX_Subscription_EndCustomerId");
+
+            entity.HasIndex(e => e.ProductId, "IX_Subscription_ProductId");
 
             entity.Property(e => e.SubscriptionIdContractNumber).HasMaxLength(100);
             entity.Property(e => e.AutoRenewalTerm).HasMaxLength(100);
@@ -404,8 +360,23 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ScoUserId).HasMaxLength(500);
         });
 
+        modelBuilder.Entity<Warranty>(entity =>
+        {
+            entity.HasKey(e => e.WarrantyId).HasName("PK__Warranty__D5A6F5A6");
+
+            entity.Property(e => e.WarrantyEndDate).HasColumnType("datetime");
+            entity.Property(e => e.WarrantyStatus).HasMaxLength(200);
+            entity.Property(e => e.WarrantyType).HasMaxLength(200);
+
+            entity.HasOne(d => d.Order).WithMany(p => p.Warranty)
+                .HasForeignKey(d => d.OrderId)
+                .HasConstraintName("FK_Warrenty_CustomerOrder");
+        });
+
         OnModelCreatingPartial(modelBuilder);
     }
+
+   
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }
