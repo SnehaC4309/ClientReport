@@ -1,3 +1,4 @@
+using AutoMapper;
 using ClientReport;
 using ClientReport.Entities;
 using HotChocolate.AspNetCore;
@@ -17,8 +18,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 
 builder.Services.AddScoped<IClientReportService, ClientReportService>();
-
-
+builder.Services.AddAutoMapper(typeof(MappingProfile));
 //builder.Services
 //    .AddGraphQLServer()
 //    .AddQueryType<Query>()

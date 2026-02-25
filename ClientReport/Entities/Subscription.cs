@@ -23,6 +23,8 @@ public partial class Subscription
 
     public string? AutoRenewalTerm { get; set; }
 
+    public int Id { get; set; }
+
     public virtual Customer? EndCustomer { get; set; }
 
     public virtual Product? Product { get; set; }

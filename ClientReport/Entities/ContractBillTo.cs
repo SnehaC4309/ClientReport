@@ -27,5 +27,7 @@ public partial class ContractBillTo
 
     public int? OrderId { get; set; }
 
+    public int Id { get; set; }
+
     public virtual CustomerOrder? Order { get; set; }
 }

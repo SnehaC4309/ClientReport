@@ -127,7 +127,6 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ProductShipToProvince).HasMaxLength(500);
             entity.Property(e => e.ProductShipToState).HasMaxLength(500);
             entity.Property(e => e.ProductSubType).HasMaxLength(500);
-            entity.Property(e => e.Quantity).HasMaxLength(500);
             entity.Property(e => e.ReasonForIneligibility).HasMaxLength(500);
             entity.Property(e => e.ReplacementSerialNumber).HasMaxLength(500);
             entity.Property(e => e.ResellerCountryRegion).HasMaxLength(500);
@@ -150,18 +149,19 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.WarrantyType).HasMaxLength(500);
             entity.Property(e => e.WebOrderId).HasMaxLength(500);
 
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.ClientDetails).HasForeignKey(d => d.UploadReportId);
         });
 
         modelBuilder.Entity<ContractBillTo>(entity =>
         {
-            entity.HasKey(e => e.ContractBillToId).HasName("PK__Contract__37B60BE45076D81A");
+            entity.HasKey(e => e.Id).HasName("PK__Contract__3214EC078A095ED1");
 
-            entity.Property(e => e.ContractBillToId).HasMaxLength(100);
             entity.Property(e => e.ContractBillToAddress).HasMaxLength(500);
             entity.Property(e => e.ContractBillToCity).HasMaxLength(200);
             entity.Property(e => e.ContractBillToCountryRegion).HasMaxLength(200);
             entity.Property(e => e.ContractBillToGuId).HasMaxLength(100);
             entity.Property(e => e.ContractBillToGuName).HasMaxLength(300);
+            entity.Property(e => e.ContractBillToId).HasMaxLength(100);
             entity.Property(e => e.ContractBillToName).HasMaxLength(300);
             entity.Property(e => e.ContractBillToProvince).HasMaxLength(200);
             entity.Property(e => e.ContractBillToState).HasMaxLength(200);
@@ -217,14 +217,14 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<FinancialDistributorBillTo>(entity =>
         {
-            entity.HasKey(e => e.FinancialDistributorBillToId).HasName("PK__Financia__63805DD9CBF9988F");
+            entity.HasKey(e => e.Id).HasName("PK__Financia__3214EC07C217996D");
 
-            entity.Property(e => e.FinancialDistributorBillToId).HasMaxLength(100);
             entity.Property(e => e.FinancialDistributorBillToAddress).HasMaxLength(500);
             entity.Property(e => e.FinancialDistributorBillToCity).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToCountryRegion).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToGuId).HasMaxLength(100);
             entity.Property(e => e.FinancialDistributorBillToGuName).HasMaxLength(300);
+            entity.Property(e => e.FinancialDistributorBillToId).HasMaxLength(100);
             entity.Property(e => e.FinancialDistributorBillToName).HasMaxLength(300);
             entity.Property(e => e.FinancialDistributorBillToProvince).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToState).HasMaxLength(200);
@@ -292,13 +292,13 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<ProductBillTo>(entity =>
         {
-            entity.HasKey(e => e.ProductBillToId).HasName("PK__ProductB__80DA6E65BE201D66");
+            entity.HasKey(e => e.Id).HasName("PK__ProductB__3214EC076D20B483");
 
-            entity.Property(e => e.ProductBillToId).HasMaxLength(100);
             entity.Property(e => e.ProductBillToAddress).HasMaxLength(500);
             entity.Property(e => e.ProductBillToCity).HasMaxLength(200);
             entity.Property(e => e.ProductBillToCountryRegion).HasMaxLength(200);
             entity.Property(e => e.ProductBillToCounty).HasMaxLength(200);
+            entity.Property(e => e.ProductBillToId).HasMaxLength(100);
             entity.Property(e => e.ProductBillToName).HasMaxLength(300);
             entity.Property(e => e.ProductBillToPostalCode).HasMaxLength(50);
             entity.Property(e => e.ProductBillToProvince).HasMaxLength(200);
@@ -311,13 +311,13 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<ProductShipTo>(entity =>
         {
-            entity.HasKey(e => e.ProductShipToId).HasName("PK__ProductS__C328B9AA1ED49E76");
+            entity.HasKey(e => e.Id).HasName("PK__ProductS__3214EC07CB605B97");
 
-            entity.Property(e => e.ProductShipToId).HasMaxLength(100);
             entity.Property(e => e.ProductShipToAddress).HasMaxLength(500);
             entity.Property(e => e.ProductShipToCity).HasMaxLength(200);
             entity.Property(e => e.ProductShipToCountryRegion).HasMaxLength(200);
             entity.Property(e => e.ProductShipToCounty).HasMaxLength(200);
+            entity.Property(e => e.ProductShipToId).HasMaxLength(100);
             entity.Property(e => e.ProductShipToName).HasMaxLength(300);
             entity.Property(e => e.ProductShipToPostalCode).HasMaxLength(50);
             entity.Property(e => e.ProductShipToProvince).HasMaxLength(200);
@@ -330,13 +330,12 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Subscription>(entity =>
         {
-            entity.HasKey(e => e.SubscriptionIdContractNumber).HasName("PK__Subscrip__C0232F32E532D6EA");
+            entity.HasKey(e => e.Id).HasName("PK__Subscrip__3214EC07B0A9EA7A");
 
             entity.HasIndex(e => e.EndCustomerId, "IX_Subscription_EndCustomerId");
 
             entity.HasIndex(e => e.ProductId, "IX_Subscription_ProductId");
 
-            entity.Property(e => e.SubscriptionIdContractNumber).HasMaxLength(100);
             entity.Property(e => e.AutoRenewalTerm).HasMaxLength(100);
             entity.Property(e => e.BillingFrequency).HasMaxLength(100);
             entity.Property(e => e.EndCustomerId).HasMaxLength(100);
@@ -344,6 +343,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.RenewalDate).HasColumnType("datetime");
             entity.Property(e => e.StartDate).HasColumnType("datetime");
             entity.Property(e => e.Status).HasMaxLength(100);
+            entity.Property(e => e.SubscriptionIdContractNumber).HasMaxLength(100);
 
             entity.HasOne(d => d.EndCustomer).WithMany(p => p.Subscription)
                 .HasForeignKey(d => d.EndCustomerId)
@@ -375,8 +375,6 @@ public partial class AppDbContext : DbContext
 
         OnModelCreatingPartial(modelBuilder);
     }
-
-   
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }

@@ -65,7 +65,7 @@ public partial class ClientDetails
 
     public string? EndCustomerZipPostalCode { get; set; }
 
-    public string? Quantity { get; set; }
+    public int? Quantity { get; set; }
 
     public string? ContractBillToId { get; set; }
 

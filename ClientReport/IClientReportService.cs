@@ -1,11 +1,12 @@
-﻿using ClientReport.Entities;
+﻿using ClientReport.Dtos;
+using ClientReport.Entities;
 using HotChocolate.Language;
 
 namespace ClientReport
 {
     public interface IClientReportService
     {
-        Task<UploadReports> UploadReportAsync(IFormFile file, string scoUserId);
+        Task<UploadReportResponseDto> UploadReportAsync(IFormFile file, string scoUserId);
 
         Task<List<ClientDetails>> GetByScoUserIdAsync(string scoUserId);
 

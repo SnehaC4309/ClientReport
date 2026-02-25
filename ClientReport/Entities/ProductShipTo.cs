@@ -25,5 +25,7 @@ public partial class ProductShipTo
 
     public int? OrderId { get; set; }
 
+    public int Id { get; set; }
+
     public virtual CustomerOrder? Order { get; set; }
 }
