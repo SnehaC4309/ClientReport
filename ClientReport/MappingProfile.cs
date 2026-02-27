@@ -8,7 +8,7 @@ namespace ClientReport
     {
         public MappingProfile()
         {
-            CreateMap<ClientDetails, ClientDetailsDto>();
+            CreateMap<ClientDetail, ClientDetailsDto>();
         }
     }
 }

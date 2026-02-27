@@ -67,7 +67,11 @@ public partial class Product
 
     public string? SalesOwnerEmail { get; set; }
 
-    public virtual ICollection<OrderItem> OrderItem { get; set; } = new List<OrderItem>();
+    public int? UploadReportId { get; set; }
 
-    public virtual ICollection<Subscription> Subscription { get; set; } = new List<Subscription>();
+    public virtual ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
+
+    public virtual ICollection<Subscription> Subscriptions { get; set; } = new List<Subscription>();
+
+    public virtual UploadReport? UploadReport { get; set; }
 }

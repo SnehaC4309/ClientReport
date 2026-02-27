@@ -1,8 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using ClientReport.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace ClientReport.Entities;
+namespace ClientReport;
 
 public partial class AppDbContext : DbContext
 {
@@ -15,36 +16,36 @@ public partial class AppDbContext : DbContext
     {
     }
 
-    public virtual DbSet<ClientDetails> ClientDetails { get; set; }
+    public virtual DbSet<ClientDetail> ClientDetails { get; set; }
 
-    public virtual DbSet<ContractBillTo> ContractBillTo { get; set; }
+    public virtual DbSet<ContractBillTo> ContractBillTos { get; set; }
 
-    public virtual DbSet<Customer> Customer { get; set; }
+    public virtual DbSet<Customer> Customers { get; set; }
 
-    public virtual DbSet<CustomerOrder> CustomerOrder { get; set; }
+    public virtual DbSet<CustomerOrder> CustomerOrders { get; set; }
 
-    public virtual DbSet<FinancialDistributorBillTo> FinancialDistributorBillTo { get; set; }
+    public virtual DbSet<FinancialDistributorBillTo> FinancialDistributorBillTos { get; set; }
 
-    public virtual DbSet<OrderItem> OrderItem { get; set; }
+    public virtual DbSet<OrderItem> OrderItems { get; set; }
 
-    public virtual DbSet<Product> Product { get; set; }
+    public virtual DbSet<Product> Products { get; set; }
 
-    public virtual DbSet<ProductBillTo> ProductBillTo { get; set; }
+    public virtual DbSet<ProductBillTo> ProductBillTos { get; set; }
 
-    public virtual DbSet<ProductShipTo> ProductShipTo { get; set; }
+    public virtual DbSet<ProductShipTo> ProductShipTos { get; set; }
 
-    public virtual DbSet<Subscription> Subscription { get; set; }
+    public virtual DbSet<Subscription> Subscriptions { get; set; }
 
-    public virtual DbSet<UploadReports> UploadReports { get; set; }
+    public virtual DbSet<UploadReport> UploadReports { get; set; }
 
-    public virtual DbSet<Warranty> Warranty { get; set; }
+    public virtual DbSet<Warranty> Warranties { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         => optionsBuilder.UseSqlServer("name=ConnectionStrings:DefaultConnection");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<ClientDetails>(entity =>
+        modelBuilder.Entity<ClientDetail>(entity =>
         {
             entity.HasIndex(e => e.UploadReportId, "IX_ClientDetails_UploadReportId");
 
@@ -156,6 +157,10 @@ public partial class AppDbContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__Contract__3214EC078A095ED1");
 
+            entity.ToTable("ContractBillTo");
+
+            entity.HasIndex(e => e.ContractBillToId, "UQ_ContractBillTo_ContractBillToId").IsUnique();
+
             entity.Property(e => e.ContractBillToAddress).HasMaxLength(500);
             entity.Property(e => e.ContractBillToCity).HasMaxLength(200);
             entity.Property(e => e.ContractBillToCountryRegion).HasMaxLength(200);
@@ -167,14 +172,20 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ContractBillToState).HasMaxLength(200);
             entity.Property(e => e.ContractBillToZipPostalCode).HasMaxLength(50);
 
-            entity.HasOne(d => d.Order).WithMany(p => p.ContractBillTo)
+            entity.HasOne(d => d.Order).WithMany(p => p.ContractBillTos)
                 .HasForeignKey(d => d.OrderId)
                 .HasConstraintName("FK_ContractBillTo_CustomerOrder");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.ContractBillTos)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_ContractBillTo_UploadReports");
         });
 
         modelBuilder.Entity<Customer>(entity =>
         {
             entity.HasKey(e => e.EndCustomerId).HasName("PK__Customer__C05BA7D9FC05221E");
+
+            entity.ToTable("Customer");
 
             entity.Property(e => e.EndCustomerId).HasMaxLength(100);
             entity.Property(e => e.EndCustomerAddress).HasMaxLength(500);
@@ -189,11 +200,17 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.EndCustomerZipPostalCode).HasMaxLength(50);
             entity.Property(e => e.Industry).HasMaxLength(200);
             entity.Property(e => e.RegistrationDate).HasColumnType("datetime");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.Customers)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_Customer_UploadReports");
         });
 
         modelBuilder.Entity<CustomerOrder>(entity =>
         {
             entity.HasKey(e => e.OrderId).HasName("PK__Customer__C3905BCF92F48284");
+
+            entity.ToTable("CustomerOrder");
 
             entity.HasIndex(e => e.CustomerId, "IX_CustomerOrder_CustomerId");
 
@@ -209,15 +226,23 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.TotalAmount).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.WebOrderId).HasMaxLength(100);
 
-            entity.HasOne(d => d.Customer).WithMany(p => p.CustomerOrder)
+            entity.HasOne(d => d.Customer).WithMany(p => p.CustomerOrders)
                 .HasForeignKey(d => d.CustomerId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Order_Customer");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.CustomerOrders)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_CustomerOrder_UploadReports");
         });
 
         modelBuilder.Entity<FinancialDistributorBillTo>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Financia__3214EC07C217996D");
+
+            entity.ToTable("FinancialDistributorBillTo");
+
+            entity.HasIndex(e => e.FinancialDistributorBillToId, "UQ_FinancialDistributorBillTo_ID").IsUnique();
 
             entity.Property(e => e.FinancialDistributorBillToAddress).HasMaxLength(500);
             entity.Property(e => e.FinancialDistributorBillToCity).HasMaxLength(200);
@@ -230,14 +255,20 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.FinancialDistributorBillToState).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToZipPostalCode).HasMaxLength(50);
 
-            entity.HasOne(d => d.Order).WithMany(p => p.FinancialDistributorBillTo)
+            entity.HasOne(d => d.Order).WithMany(p => p.FinancialDistributorBillTos)
                 .HasForeignKey(d => d.OrderId)
                 .HasConstraintName("FK_FinancialDistributorBillTo_CustomerOrder");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.FinancialDistributorBillTos)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_FinancialDistributor_UploadReports");
         });
 
         modelBuilder.Entity<OrderItem>(entity =>
         {
             entity.HasKey(e => e.OrderItemId).HasName("PK__OrderIte__57ED06811A7F5E4D");
+
+            entity.ToTable("OrderItem");
 
             entity.HasIndex(e => e.OrderId, "IX_OrderItem_OrderId");
 
@@ -246,20 +277,26 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.TotalPrice).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.UnitPrice).HasColumnType("decimal(18, 2)");
 
-            entity.HasOne(d => d.Order).WithMany(p => p.OrderItem)
+            entity.HasOne(d => d.Order).WithMany(p => p.OrderItems)
                 .HasForeignKey(d => d.OrderId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_OrderItem_Order");
 
-            entity.HasOne(d => d.Product).WithMany(p => p.OrderItem)
+            entity.HasOne(d => d.Product).WithMany(p => p.OrderItems)
                 .HasForeignKey(d => d.ProductId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_OrderItem_Product");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.OrderItems)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_OrderItem_UploadReports");
         });
 
         modelBuilder.Entity<Product>(entity =>
         {
             entity.HasKey(e => e.ProductId).HasName("PK__Product__B40CC6CDF44E2D02");
+
+            entity.ToTable("Product");
 
             entity.Property(e => e.ConsumptionHealth).HasMaxLength(200);
             entity.Property(e => e.Currency).HasMaxLength(20);
@@ -288,11 +325,19 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ShipDate).HasColumnType("datetime");
             entity.Property(e => e.SiteUrl).HasMaxLength(500);
             entity.Property(e => e.TotalNetPrice).HasColumnType("decimal(18, 2)");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.Products)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_Product_UploadReports");
         });
 
         modelBuilder.Entity<ProductBillTo>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__ProductB__3214EC076D20B483");
+
+            entity.ToTable("ProductBillTo");
+
+            entity.HasIndex(e => e.ProductBillToId, "UQ_ProductBillTo_ProductBillToId").IsUnique();
 
             entity.Property(e => e.ProductBillToAddress).HasMaxLength(500);
             entity.Property(e => e.ProductBillToCity).HasMaxLength(200);
@@ -304,14 +349,22 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ProductBillToProvince).HasMaxLength(200);
             entity.Property(e => e.ProductBillToState).HasMaxLength(200);
 
-            entity.HasOne(d => d.Order).WithMany(p => p.ProductBillTo)
+            entity.HasOne(d => d.Order).WithMany(p => p.ProductBillTos)
                 .HasForeignKey(d => d.OrderId)
                 .HasConstraintName("FK_ProductBillTo_CustomerOrder");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.ProductBillTos)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_ProductBillTo_UploadReports");
         });
 
         modelBuilder.Entity<ProductShipTo>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__ProductS__3214EC07CB605B97");
+
+            entity.ToTable("ProductShipTo");
+
+            entity.HasIndex(e => e.ProductShipToId, "UQ_ProductShipTo_ProductShipToId").IsUnique();
 
             entity.Property(e => e.ProductShipToAddress).HasMaxLength(500);
             entity.Property(e => e.ProductShipToCity).HasMaxLength(200);
@@ -323,14 +376,20 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ProductShipToProvince).HasMaxLength(200);
             entity.Property(e => e.ProductShipToState).HasMaxLength(200);
 
-            entity.HasOne(d => d.Order).WithMany(p => p.ProductShipTo)
+            entity.HasOne(d => d.Order).WithMany(p => p.ProductShipTos)
                 .HasForeignKey(d => d.OrderId)
                 .HasConstraintName("FK_ProductShipTo_CustomerOrder");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.ProductShipTos)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_ProductShipTo_UploadReports");
         });
 
         modelBuilder.Entity<Subscription>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Subscrip__3214EC07B0A9EA7A");
+
+            entity.ToTable("Subscription");
 
             entity.HasIndex(e => e.EndCustomerId, "IX_Subscription_EndCustomerId");
 
@@ -345,16 +404,20 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Status).HasMaxLength(100);
             entity.Property(e => e.SubscriptionIdContractNumber).HasMaxLength(100);
 
-            entity.HasOne(d => d.EndCustomer).WithMany(p => p.Subscription)
+            entity.HasOne(d => d.EndCustomer).WithMany(p => p.Subscriptions)
                 .HasForeignKey(d => d.EndCustomerId)
                 .HasConstraintName("FK__Subscript__EndCu__5165187F");
 
-            entity.HasOne(d => d.Product).WithMany(p => p.Subscription)
+            entity.HasOne(d => d.Product).WithMany(p => p.Subscriptions)
                 .HasForeignKey(d => d.ProductId)
                 .HasConstraintName("FK__Subscript__Produ__52593CB8");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.Subscriptions)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_Subscription_UploadReports");
         });
 
-        modelBuilder.Entity<UploadReports>(entity =>
+        modelBuilder.Entity<UploadReport>(entity =>
         {
             entity.Property(e => e.FileName).HasMaxLength(500);
             entity.Property(e => e.ScoUserId).HasMaxLength(500);
@@ -364,13 +427,19 @@ public partial class AppDbContext : DbContext
         {
             entity.HasKey(e => e.WarrantyId).HasName("PK__Warranty__D5A6F5A6");
 
+            entity.ToTable("Warranty");
+
             entity.Property(e => e.WarrantyEndDate).HasColumnType("datetime");
             entity.Property(e => e.WarrantyStatus).HasMaxLength(200);
             entity.Property(e => e.WarrantyType).HasMaxLength(200);
 
-            entity.HasOne(d => d.Order).WithMany(p => p.Warranty)
+            entity.HasOne(d => d.Order).WithMany(p => p.Warranties)
                 .HasForeignKey(d => d.OrderId)
                 .HasConstraintName("FK_Warrenty_CustomerOrder");
+
+            entity.HasOne(d => d.UploadReport).WithMany(p => p.Warranties)
+                .HasForeignKey(d => d.UploadReportId)
+                .HasConstraintName("FK_Warranty_UploadReports");
         });
 
         OnModelCreatingPartial(modelBuilder);

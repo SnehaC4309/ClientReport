@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace ClientReport.Entities;
 
-public partial class ClientDetails
+public partial class ClientDetail
 {
     public int Id { get; set; }
 
@@ -225,5 +225,5 @@ public partial class ClientDetails
 
     public string? ReasonForIneligibility { get; set; }
 
-    public virtual UploadReports? UploadReport { get; set; }
+    public virtual UploadReport? UploadReport { get; set; }
 }

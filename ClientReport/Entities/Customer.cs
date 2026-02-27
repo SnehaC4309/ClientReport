@@ -31,7 +31,11 @@ public partial class Customer
 
     public DateTime? RegistrationDate { get; set; }
 
-    public virtual ICollection<CustomerOrder> CustomerOrder { get; set; } = new List<CustomerOrder>();
+    public int? UploadReportId { get; set; }
 
-    public virtual ICollection<Subscription> Subscription { get; set; } = new List<Subscription>();
+    public virtual ICollection<CustomerOrder> CustomerOrders { get; set; } = new List<CustomerOrder>();
+
+    public virtual ICollection<Subscription> Subscriptions { get; set; } = new List<Subscription>();
+
+    public virtual UploadReport? UploadReport { get; set; }
 }

@@ -8,6 +8,7 @@ using HotChocolate.Resolvers;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.VisualBasic;
 using OfficeOpenXml;
 using OfficeOpenXml.Configuration;
 using OfficeOpenXml.Style;
@@ -38,10 +39,10 @@ namespace ClientReport
             if (file == null || file.Length == 0)
                 throw new ArgumentException("Invalid file.");
 
-            var clientRecords = new List<ClientDetails>();
+            var clientRecords = new List<ClientDetail>();
             string effectiveScoUserId = scoUserId;
             DateTime reportDate = DateTime.UtcNow;
-            UploadReports response = new UploadReports();
+            UploadReport response = new UploadReport();
 
             var extension = System.IO.Path.GetExtension(file.FileName).ToLowerInvariant();
 
@@ -79,14 +80,14 @@ namespace ClientReport
             };
         }
 
-        public async Task<List<ClientDetails>> GetByScoUserIdAsync(string scoUserId)
+        public async Task<List<ClientDetail>> GetByScoUserIdAsync(string scoUserId)
         {
             return await _context.ClientDetails
                   .Where(x => x.UploadReport.ScoUserId == scoUserId)
                   .ToListAsync();
         }
 
-        public async Task<ClientDetails> UpdateAsync(int id, ClientDetails input, List<string> providedFields)
+        public async Task<ClientDetail> UpdateAsync(int id, ClientDetail input, List<string> providedFields)
         {
             var entity = await _context.ClientDetails.FindAsync(id);
 
@@ -95,7 +96,7 @@ namespace ClientReport
 
             foreach (var field in providedFields)
             {
-                var property = typeof(ClientDetails).GetProperty(field);
+                var property = typeof(ClientDetail).GetProperty(field);
                 if (property == null)
                     continue;
 
@@ -129,11 +130,11 @@ namespace ClientReport
 
         #region private methods 
 
-        private async Task<UploadReports> UpdateExistingReportAsync(UploadReports existingReport, List<ClientDetails> clientRecords)
+        private async Task<UploadReport> UpdateExistingReportAsync(UploadReport existingReport, List<ClientDetail> clientRecords)
         {
             _context.Database.SetCommandTimeout(120);
 
-            await DeleteDerivedTablesAsync();
+            await DeleteDerivedTablesAsync(existingReport.Id);
             await _context.ClientDetails
                 .Where(cd => cd.UploadReportId == existingReport.Id)
                 .ExecuteDeleteAsync();
@@ -144,14 +145,14 @@ namespace ClientReport
             await _context.AddRangeAsync(clientRecords);
             await _context.SaveChangesAsync();
 
-            await AddRelatedEntitiesAsync(clientRecords);
+            await AddRelatedEntitiesAsync(clientRecords, existingReport.Id);
 
             _context.Database.SetCommandTimeout(null);
             return existingReport;
         }
-        private async Task<UploadReports> InsertNewReportAsync(string fileName, List<ClientDetails> clientRecords, string scoUserId, DateTime reportDate)
+        private async Task<UploadReport> InsertNewReportAsync(string fileName, List<ClientDetail> clientRecords, string scoUserId, DateTime reportDate)
         {
-            var newReport = new UploadReports
+            var newReport = new UploadReport
             {
                 ScoUserId = scoUserId,
                 ReportDate = reportDate,
@@ -167,13 +168,13 @@ namespace ClientReport
             await _context.AddRangeAsync(clientRecords);
             await _context.SaveChangesAsync();
 
-            await AddRelatedEntitiesAsync(clientRecords);
+            await AddRelatedEntitiesAsync(clientRecords, newReport.Id);
 
             return newReport;
         }
-        
 
-        private async Task AddRelatedEntitiesAsync(IEnumerable<ClientDetails> clientDetails)
+
+        private async Task AddRelatedEntitiesAsync(IEnumerable<ClientDetail> clientDetails, int reportId)
         {
             using var transaction = await _context.Database.BeginTransactionAsync();
             var connection = _context.Database.GetDbConnection();
@@ -187,9 +188,13 @@ namespace ClientReport
                 var customerDict = new Dictionary<string, Customer>();
                 var productDict = new Dictionary<string, Product>();
                 var orderDict = new Dictionary<string, CustomerOrder>();
+                var orderitemDict = new Dictionary<string, OrderItem>();
+
                 var subscriptionDict = new Dictionary<string, Subscription>();
                 var contractBillToDict = new Dictionary<string, ContractBillTo>();
                 var shipToDict = new Dictionary<string, ProductShipTo>();
+                var productbilltoToDict = new Dictionary<string, ProductBillTo>();
+
                 var financialDict = new Dictionary<string, FinancialDistributorBillTo>();
                 var warrantyDict = new HashSet<string>();
 
@@ -217,11 +222,18 @@ namespace ClientReport
                             command.Parameters.Add(new SqlParameter("@EndCustomerCounty", cd.EndCustomerCounty ?? (object)DBNull.Value));
                             command.Parameters.Add(new SqlParameter("@EndCustomerCountryRegion", cd.EndCustomerCountryRegion ?? (object)DBNull.Value));
                             command.Parameters.Add(new SqlParameter("@EndCustomerZipPostalCode", cd.EndCustomerZipPostalCode ?? (object)DBNull.Value));
+                            command.Parameters.Add(new SqlParameter("@UploadReportId", reportId));
 
                             if (connection.State != ConnectionState.Open)
                                 await connection.OpenAsync();
 
                             await command.ExecuteNonQueryAsync();
+                            customer = new Customer
+                            {
+                                EndCustomerId = cd.EndCustomerId
+                            };
+
+                            customerDict.Add(cd.EndCustomerId, customer);
                         }
                         command.Parameters.Clear();
                     }
@@ -264,184 +276,224 @@ namespace ClientReport
                             command.Parameters.Add(new SqlParameter("@PartnerSuccessManagerEmail", cd.PartnerSuccessManagerEmail ?? (object)DBNull.Value));
                             command.Parameters.Add(new SqlParameter("@SalesOwner", cd.SalesOwner ?? (object)DBNull.Value));
                             command.Parameters.Add(new SqlParameter("@SalesOwnerEmail", cd.SalesOwnerEmail ?? (object)DBNull.Value));
+                            command.Parameters.Add(new SqlParameter("@UploadReportId", reportId));
 
                             if (connection.State != ConnectionState.Open)
                                 await connection.OpenAsync();
 
                             await command.ExecuteNonQueryAsync();
+
+                            var productIdParam = new SqlParameter("@NewProductId", SqlDbType.Int)
+                            {
+                                Direction = ParameterDirection.Output
+                            };
+                            product = new Product
+                            {
+                                InstanceNumber = cd.InstanceNumber
+                            };
+
+                            productDict.Add(cd.InstanceNumber, product);
                         }
                         command.Parameters.Clear();
                     }
 
-                    if (!string.IsNullOrWhiteSpace(cd.SoNumber) && customer != null)
+                    if (!string.IsNullOrWhiteSpace(cd.SoNumber))
                     {
 
-                        order = new CustomerOrder
+                        if (!orderDict.TryGetValue(cd.SoNumber, out order))
                         {
-                            CustomerId = customer.EndCustomerId,
-                            SoNumber = cd.SoNumber,
-                            PoNumber = cd.PoNumber,
-                            Currency = cd.Currency,
-                            TotalAmount = cd.TotalNetPrice ?? 0,
-                            Status = cd.Status,
-                            WebOrderId = cd.WebOrderId,
-                            CreatedDate = DateTime.UtcNow,
-                        };
+                            order = new CustomerOrder
+                            {
+                                CustomerId = customer.EndCustomerId,
+                                SoNumber = cd.SoNumber,
+                                PoNumber = cd.PoNumber,
+                                Currency = cd.Currency,
+                                TotalAmount = cd.TotalNetPrice ?? 0,
+                                Status = cd.Status,
+                                WebOrderId = cd.WebOrderId,
+                                CreatedDate = DateTime.UtcNow,
+                                UploadReportId = reportId
+                            };
 
-                        orderDict.Add(cd.SoNumber, order);
-                        await _context.CustomerOrder.AddAsync(order);
+                            orderDict[cd.SoNumber] = order;
+                            await _context.CustomerOrders.AddAsync(order);
+                        }
 
-                    }
 
-                    if (order != null && product != null)
-                    {
+
+
+
                         var orderItem = new OrderItem
                         {
                             OrderId = order.OrderId,
-                            ProductId = product.ProductId,
+                            ProductId = TryParseInt(product.InstanceNumber) ?? 0,
                             Quantity = cd.Quantity,
                             UnitPrice = cd.MonthlyCost ?? 0,
                             TotalPrice = cd.TotalNetPrice ?? 0,
                             Order = order,
-                            Product = product
-                        };
-
-                        await _context.OrderItem.AddAsync(orderItem);
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(cd.SubscriptionIdContractNumber) && customer != null)
-                    {
-
-                        Subscription subscription = new Subscription
-                        {
-                            SubscriptionIdContractNumber = cd.SubscriptionIdContractNumber,
-                            EndCustomerId = cd.EndCustomerId,
-                            StartDate = cd.StartDate,
-                            EndDate = cd.EndDate,
-                            Status = cd.Status,
-                            AutoRenewalTerm = cd.AutoRenewalTerm,
-                            BillingFrequency = cd.BillingFrequency,
-                            RenewalDate = cd.RenewalDate,
                             Product = product,
+                            UploadReportId = reportId
+
+
                         };
 
-                        subscriptionDict.Add(cd.SubscriptionIdContractNumber, subscription);
-                        await _context.Subscription.AddAsync(subscription);
+                        await _context.OrderItems.AddAsync(orderItem);
 
                     }
 
-                    if (!string.IsNullOrWhiteSpace(cd.ContractBillToId))
-                    {
-
-                        var contractBillTo = new ContractBillTo
+                        if (!string.IsNullOrWhiteSpace(cd.SubscriptionIdContractNumber))
                         {
-                            ContractBillToId = cd.ContractBillToId,
-                            OrderId = order?.OrderId,
-                            ContractBillToName = cd.ContractBillToName,
-                            ContractBillToAddress = cd.ContractBillToAddress,
-                            ContractBillToCity = cd.ContractBillToCity,
-                            ContractBillToState = cd.ContractBillToState,
-                            ContractBillToProvince = cd.ContractBillToProvince,
-                            ContractBillToCountryRegion = cd.ContractBillToCountryRegion,
-                            ContractBillToZipPostalCode = cd.ContractBillToZipPostalCode,
-                            ContractBillToGuId = cd.ContractBillToGuId,
-                            ContractBillToGuName = cd.ContractBillToGuName,
-                            Order = order
-                        };
 
-                        await _context.ContractBillTo.AddAsync(contractBillTo);
+                            Subscription subscription = new Subscription
+                            {
+                                SubscriptionIdContractNumber = cd.SubscriptionIdContractNumber,
+                                EndCustomerId = cd.EndCustomerId,
+                                StartDate = cd.StartDate,
+                                EndDate = cd.EndDate,
+                                Status = cd.Status,
+                                AutoRenewalTerm = cd.AutoRenewalTerm,
+                                BillingFrequency = cd.BillingFrequency,
+                                RenewalDate = cd.RenewalDate,
+                                Product = product,
+                                UploadReportId = reportId
 
-                    }
+                            };
 
-                    if (!string.IsNullOrWhiteSpace(cd.ProductShipToId))
-                    {
+                            subscriptionDict[cd.SubscriptionIdContractNumber] = subscription;
+                            await _context.Subscriptions.AddAsync(subscription);
 
-                        var shipTo = new ProductShipTo
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(cd.ContractBillToId))
                         {
-                            ProductShipToId = cd.ProductShipToId,
-                            OrderId = order?.OrderId,
-                            ProductShipToName = cd.ProductShipToName,
-                            ProductShipToAddress = cd.ProductShipToAddress,
-                            ProductShipToCity = cd.ProductShipToCity,
-                            ProductShipToState = cd.ProductShipToState,
-                            ProductShipToProvince = cd.ProductShipToProvince,
-                            ProductShipToCounty = cd.ProductShipToCounty,
-                            ProductShipToCountryRegion = cd.ProductShipToCountryRegion,
-                            ProductShipToPostalCode = cd.ProductShipToPostalCode,
-                            Order = order
-                        };
+                            if (!contractBillToDict.TryGetValue(cd.ContractBillToId, out var contractBillTo))
+                            {
+                                contractBillTo = new ContractBillTo
+                                {
+                                    ContractBillToId = cd.ContractBillToId,
+                                    OrderId = order?.OrderId,
+                                    ContractBillToName = cd.ContractBillToName,
+                                    ContractBillToAddress = cd.ContractBillToAddress,
+                                    ContractBillToCity = cd.ContractBillToCity,
+                                    ContractBillToState = cd.ContractBillToState,
+                                    ContractBillToProvince = cd.ContractBillToProvince,
+                                    ContractBillToCountryRegion = cd.ContractBillToCountryRegion,
+                                    ContractBillToZipPostalCode = cd.ContractBillToZipPostalCode,
+                                    ContractBillToGuId = cd.ContractBillToGuId,
+                                    ContractBillToGuName = cd.ContractBillToGuName,
+                                    Order = order,
+                                    UploadReportId = reportId
 
-                        await _context.ProductShipTo.AddAsync(shipTo);
+                                };
+                                contractBillToDict[cd.ContractBillToId] = contractBillTo;
 
-                    }
-                    if (!string.IsNullOrWhiteSpace(cd.ProductBillToId))
-                    {
+                                await _context.ContractBillTos.AddAsync(contractBillTo);
+                            }
+                        }
 
-                        ProductBillTo productBillTo = new ProductBillTo()
+                        if (!string.IsNullOrWhiteSpace(cd.ProductShipToId))
                         {
-                            ProductBillToId = cd.ProductBillToId,
-                            OrderId = order?.OrderId,
-                            ProductBillToName = cd.ProductBillToName,
-                            ProductBillToAddress = cd.ProductBillToAddress,
-                            ProductBillToCity = cd.ProductBillToCity,
-                            ProductBillToState = cd.ProductBillToState,
-                            ProductBillToProvince = cd.ProductBillToProvince,
-                            ProductBillToCountryRegion = cd.ProductBillToCountryRegion,
-                            ProductBillToPostalCode = cd.ProductBillToPostalCode,
-                            ProductBillToCounty = cd.ProductBillToCounty,
-                            Order = order
+                            if (!shipToDict.TryGetValue(cd.ProductShipToId, out var shipTo))
+                            {
+                                shipTo = new ProductShipTo
+                                {
+                                    ProductShipToId = cd.ProductShipToId,
+                                    OrderId = order?.OrderId,
+                                    ProductShipToName = cd.ProductShipToName,
+                                    ProductShipToAddress = cd.ProductShipToAddress,
+                                    ProductShipToCity = cd.ProductShipToCity,
+                                    ProductShipToState = cd.ProductShipToState,
+                                    ProductShipToProvince = cd.ProductShipToProvince,
+                                    ProductShipToCounty = cd.ProductShipToCounty,
+                                    ProductShipToCountryRegion = cd.ProductShipToCountryRegion,
+                                    ProductShipToPostalCode = cd.ProductShipToPostalCode,
+                                    Order = order,
+                                    UploadReportId = reportId
 
-                        };
+                                };
+                                shipToDict[cd.ProductShipToId] = shipTo;
 
-
-                        await _context.ProductBillTo.AddAsync(productBillTo);
-
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(cd.FinancialDistributorBillToId))
-                    {
-                        var financial = new FinancialDistributorBillTo
+                                await _context.ProductShipTos.AddAsync(shipTo);
+                            }
+                        }
+                        if (!string.IsNullOrWhiteSpace(cd.ProductBillToId))
                         {
-                            FinancialDistributorBillToId = cd.FinancialDistributorBillToId,
-                            OrderId = order?.OrderId,
-                            FinancialDistributorBillToName = cd.FinancialDistributorBillToName,
-                            FinancialDistributorBillToAddress = cd.FinancialDistributorBillToAddress,
-                            FinancialDistributorBillToCity = cd.FinancialDistributorBillToCity,
-                            FinancialDistributorBillToState = cd.FinancialDistributorBillToState,
-                            FinancialDistributorBillToProvince = cd.FinancialDistributorBillToProvince,
-                            FinancialDistributorBillToCountryRegion = cd.FinancialDistributorBillToCountryRegion,
-                            FinancialDistributorBillToZipPostalCode = cd.FinancialDistributorBillToZipPostalCode,
-                            FinancialDistributorBillToGuId = cd.FinancialDistributorBillToGuId,
-                            FinancialDistributorBillToGuName = cd.FinancialDistributorBillToGuName,
-                            Order = order
-                        };
+                            if (!productbilltoToDict.TryGetValue(cd.ProductBillToId, out var productBillTo))
+                            {
+                                productBillTo = new ProductBillTo()
+                                {
+                                    ProductBillToId = cd.ProductBillToId,
+                                    OrderId = order?.OrderId,
+                                    ProductBillToName = cd.ProductBillToName,
+                                    ProductBillToAddress = cd.ProductBillToAddress,
+                                    ProductBillToCity = cd.ProductBillToCity,
+                                    ProductBillToState = cd.ProductBillToState,
+                                    ProductBillToProvince = cd.ProductBillToProvince,
+                                    ProductBillToCountryRegion = cd.ProductBillToCountryRegion,
+                                    ProductBillToPostalCode = cd.ProductBillToPostalCode,
+                                    ProductBillToCounty = cd.ProductBillToCounty,
+                                    Order = order,
+                                    UploadReportId = reportId
 
-                        await _context.FinancialDistributorBillTo.AddAsync(financial);
+                                };
 
-                    }
+                                productbilltoToDict[cd.ProductBillToId] = productBillTo;
 
-                    if (order != null && !string.IsNullOrWhiteSpace(cd.WarrantyType))
-                    {
-                        var warrantyKey = cd.SoNumber + "_" + cd.WarrantyType;
+                                await _context.ProductBillTos.AddAsync(productBillTo);
+                            }
+                        }
 
-
-                        var warranty = new Warranty
+                        if (!string.IsNullOrWhiteSpace(cd.FinancialDistributorBillToId))
                         {
-                            WarrantyType = cd.WarrantyType,
-                            WarrantyStatus = cd.WarrantyStatus,
-                            WarrantyEndDate = cd.WarrantyEndDate,
-                            Order = order
-                        };
+                            if (!financialDict.TryGetValue(cd.FinancialDistributorBillToId, out var financial))
+                            {
+                                financial = new FinancialDistributorBillTo
+                                {
+                                    FinancialDistributorBillToId = cd.FinancialDistributorBillToId,
+                                    OrderId = order?.OrderId,
+                                    FinancialDistributorBillToName = cd.FinancialDistributorBillToName,
+                                    FinancialDistributorBillToAddress = cd.FinancialDistributorBillToAddress,
+                                    FinancialDistributorBillToCity = cd.FinancialDistributorBillToCity,
+                                    FinancialDistributorBillToState = cd.FinancialDistributorBillToState,
+                                    FinancialDistributorBillToProvince = cd.FinancialDistributorBillToProvince,
+                                    FinancialDistributorBillToCountryRegion = cd.FinancialDistributorBillToCountryRegion,
+                                    FinancialDistributorBillToZipPostalCode = cd.FinancialDistributorBillToZipPostalCode,
+                                    FinancialDistributorBillToGuId = cd.FinancialDistributorBillToGuId,
+                                    FinancialDistributorBillToGuName = cd.FinancialDistributorBillToGuName,
+                                    Order = order,
+                                    UploadReportId = reportId
+                                };
+                                financialDict[cd.FinancialDistributorBillToId] = financial;
 
-                        warrantyDict.Add(warrantyKey);
-                        await _context.Warranty.AddAsync(warranty);
 
+                                await _context.FinancialDistributorBillTos.AddAsync(financial);
+                            }
+                        }
+
+                        if (order != null && !string.IsNullOrWhiteSpace(cd.WarrantyType))
+                        {
+                            var warrantyKey = cd.SoNumber + "_" + cd.WarrantyType;
+
+
+                            var warranty = new Warranty
+                            {
+                                WarrantyType = cd.WarrantyType,
+                                WarrantyStatus = cd.WarrantyStatus,
+                                WarrantyEndDate = cd.WarrantyEndDate,
+                                Order = order,
+                                UploadReportId = reportId
+
+                            };
+
+                            warrantyDict.Add(warrantyKey);
+                            await _context.Warranties.AddAsync(warranty);
+
+                        }
                     }
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
                 }
-
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-            }
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
@@ -449,11 +501,12 @@ namespace ClientReport
             }
         }
 
-        private async Task<(List<ClientDetails>, string, DateTime)> ReadExcelFileAsync(IFormFile file, string scoUserId)
+        private async Task<(List<ClientDetail>, string, DateTime)> ReadExcelFileAsync(IFormFile file, string scoUserId)
         {
-            var freshRecords = new List<ClientDetails>();
+            var freshRecords = new List<ClientDetail>();
             string effectiveScoUserId = scoUserId;
             DateTime reportDateParsed = DateTime.UtcNow;
+
             using var stream = file.OpenReadStream();
             using var package = new ExcelPackage(stream);
 
@@ -463,55 +516,64 @@ namespace ClientReport
             if (worksheet.Dimension == null)
                 throw new Exception("Worksheet is empty.");
 
-            string? scoUserIdFromSheet = GetTextRightOfLabel(worksheet, "CCO USER ID");
-            effectiveScoUserId = string.IsNullOrWhiteSpace(scoUserIdFromSheet)
-               ? scoUserId
-               : scoUserIdFromSheet;
+            // Read CCO USER ID
+            var scoUserFromSheet = GetTextRightOfLabel(worksheet, "CCO USER ID");
+            if (!string.IsNullOrWhiteSpace(scoUserFromSheet))
+                effectiveScoUserId = scoUserFromSheet.Trim();
 
-            reportDateParsed = DateTime.UtcNow;
-            {
-                object? dateRaw = GetRawRightOfLabel(worksheet, "Date");
-                string? dateText = GetTextRightOfLabel(worksheet, "Date");
-                if (dateRaw is double oa) reportDateParsed = DateTime.FromOADate(oa);
-                else if (DateTime.TryParse(dateText, out var parsed)) reportDateParsed = parsed;
-            }
+            // Read Date
+            object? rawDate = GetRawRightOfLabel(worksheet, "Date");
+            string? textDate = GetTextRightOfLabel(worksheet, "Date");
+
+            if (rawDate is double oa)
+                reportDateParsed = DateTime.FromOADate(oa);
+            else if (DateTime.TryParse(textDate, out var parsed))
+                reportDateParsed = parsed;
 
             int endRow = worksheet.Dimension.End.Row;
             int endCol = worksheet.Dimension.End.Column;
+
             int headerRow = FindHeaderRow(worksheet, endRow);
             if (headerRow == -1)
-                throw new Exception("Unable to find header row.");
+                throw new Exception("Header row not found.");
 
-            var headers = new Dictionary<int, string>();
-            for (int col = 1; col <= endCol; col++)
-            {
-                var text = worksheet.Cells[headerRow, col].Text?.Trim();
-                if (!string.IsNullOrWhiteSpace(text)) headers[col] = text;
-            }
-            //to store the normalized data and the actual value
-            var props = typeof(ClientDetails)
+            // Build property dictionary (normalized)
+            var propByNormalized = typeof(ClientDetail)
                 .GetProperties()
                 .ToDictionary(p => Normalize(p.Name), p => p);
 
+            // Map column index -> property
+            var columnToProperty = new Dictionary<int, PropertyInfo>();
+
+            for (int col = 1; col <= endCol; col++)
+            {
+                string headerText = worksheet.Cells[headerRow, col].Text?.Trim() ?? "";
+                string normalizedHeader = Normalize(headerText);
+
+                if (propByNormalized.TryGetValue(normalizedHeader, out var prop))
+                {
+                    columnToProperty[col] = prop;
+                }
+            }
+
+            // Read data rows
             for (int row = headerRow + 1; row <= endRow; row++)
             {
-                var record = new ClientDetails();
+                var record = new ClientDetail();
                 bool populated = false;
 
-                foreach (var kv in headers)
+                foreach (var kv in columnToProperty)
                 {
                     int col = kv.Key;
-                    string header = kv.Value;
-                    string normalized = Normalize(header);
-
-                    if (!props.TryGetValue(normalized, out PropertyInfo prop))
-                        continue;
+                    var prop = kv.Value;
 
                     var cell = worksheet.Cells[row, col];
+
                     string text = cell.Text?.Trim();
                     object raw = cell.Value;
 
                     object value = ConvertCellValue(prop.PropertyType, raw, text);
+
                     if (value != null)
                     {
                         prop.SetValue(record, value);
@@ -519,56 +581,57 @@ namespace ClientReport
                     }
                 }
 
-                if (populated) freshRecords.Add(record);
+                if (populated)
+                    freshRecords.Add(record);
             }
 
             return (freshRecords, effectiveScoUserId, reportDateParsed);
         }
-        private async Task<(List<ClientDetails>, string, DateTime)> ReadCsvFileAsync(IFormFile file, string scoUserId)
+        private async Task<(List<ClientDetail>, string, DateTime)> ReadCsvFileAsync(IFormFile file, string scoUserId)
         {
-            var freshRecords = new List<ClientDetails>();
+            var freshRecords = new List<ClientDetail>();
             string effectiveScoUserId = scoUserId;
             DateTime reportDateParsed = DateTime.UtcNow;
 
-           
-                // BOM-aware reader
-                using var reader = new StreamReader(
-                    file.OpenReadStream(),
-                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-                    detectEncodingFromByteOrderMarks: true);
 
-                // Use CsvHelper to reliably parse commas inside quotes
-                var config = new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture)
+            // BOM-aware reader
+            using var reader = new StreamReader(
+                file.OpenReadStream(),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+                detectEncodingFromByteOrderMarks: true);
+
+            // Use CsvHelper to reliably parse commas inside quotes
+            var config = new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture)
+            {
+                HasHeaderRecord = false,      // we'll find the real header ourselves
+                Delimiter = ",",
+                DetectColumnCountChanges = false,
+                BadDataFound = null,
+                MissingFieldFound = null,
+                HeaderValidated = null,
+            };
+
+            using var csv = new CsvReader(reader, config);
+
+            string[]? headerRow = null;
+
+            Dictionary<int, PropertyInfo> columnToProperty = new();
+
+            var propByNormalized = typeof(ClientDetail)
+                .GetProperties()
+                .ToDictionary(p => Normalize(p.Name), p => p);
+
+            while (csv.Read())
+            {
+                var row = csv.Parser.Record ?? Array.Empty<string>();
+                if (row.Length == 0) continue;
+                // var ssid = Normalize(row[0]);
+
+                if (LabelEquals(row[0], "CCO USER ID"))
                 {
-                    HasHeaderRecord = false,      // we'll find the real header ourselves
-                    Delimiter = ",",
-                    DetectColumnCountChanges = false,
-                    BadDataFound = null,
-                    MissingFieldFound = null,
-                    HeaderValidated = null,
-                };
-
-                using var csv = new CsvReader(reader, config);
-
-                string[]? headerRow = null;
-
-                Dictionary<int, PropertyInfo> columnToProperty = new();
-
-                var propByNormalized = typeof(ClientDetails)
-                    .GetProperties()
-                    .ToDictionary(p => Normalize(p.Name), p => p);
-
-                while (csv.Read())
-                {
-                    var row = csv.Parser.Record ?? Array.Empty<string>();
-                    if (row.Length == 0) continue;
-                    // var ssid = Normalize(row[0]);
-
-                    if (LabelEquals(row[0], "CCO USER ID"))
-                    {
-                        effectiveScoUserId = row[1]?.Trim();
-                        continue;
-                    }
+                    effectiveScoUserId = row[1]?.Trim();
+                    continue;
+                }
                 if (LabelEquals(row[0], "Date"))
                 {
                     var dateString = row[1]?.Trim();
@@ -578,90 +641,91 @@ namespace ClientReport
                     }
                     else
                     {
-                        reportDateParsed =DateTime.UtcNow;
+                        reportDateParsed = DateTime.UtcNow;
                     }
                     continue;
                 }
 
                 var norm = row.Select(Normalize).ToArray();
 
-                    bool looksLikeHeader =
-                        norm.Contains("productoffername") &&
-                        norm.Contains("subscriptionidcontractnumber") &&
-                        norm.Contains("status");
+                bool looksLikeHeader =
+                    norm.Contains("productoffername") &&
+                    norm.Contains("subscriptionidcontractnumber") &&
+                    norm.Contains("status");
 
-                    if (looksLikeHeader)
-                    {
-                        headerRow = row;
-                        break;
-                    }
-                }
-
-                if (headerRow == null)
-                    throw new InvalidDataException("Could not find the table header row in the CSV.");
-
-                for (int i = 0; i < headerRow.Length; i++)
+                if (looksLikeHeader)
                 {
-                    var h = headerRow[i] ?? string.Empty;
-                    var normalized = Normalize(h);
-                    if (propByNormalized.TryGetValue(normalized, out var prop))
-                    {
-                        columnToProperty[i] = prop;
-                    }
+                    headerRow = row;
+                    break;
                 }
+            }
 
-                // 3) Read the data rows
-                while (csv.Read())
+            if (headerRow == null)
+                throw new InvalidDataException("Could not find the table header row in the CSV.");
+
+            for (int i = 0; i < headerRow.Length; i++)
+            {
+                var h = headerRow[i] ?? string.Empty;
+                var normalized = Normalize(h);
+                if (propByNormalized.TryGetValue(normalized, out var prop))
                 {
-                    var row = csv.Parser.Record ?? Array.Empty<string>();
-                    if (row.Length == 0) continue;
+                    columnToProperty[i] = prop;
+                }
+            }
 
-                    var record = new ClientDetails();
-                    bool populated = false;
+            // 3) Read the data rows
+            while (csv.Read())
+            {
+                var row = csv.Parser.Record ?? Array.Empty<string>();
+                if (row.Length == 0) continue;
 
-                    foreach (var kv in columnToProperty)
+                var record = new ClientDetail();
+                bool populated = false;
+
+                foreach (var kv in columnToProperty)
+                {
+
+                    int colIndex = kv.Key;
+                    var prop = kv.Value;
+
+                    string text = colIndex < row.Length ? row[colIndex]?.Trim() : null;
+
+                    object value = ConvertCellValue(prop.PropertyType, rawValue: null, text: text);
+
+                    if (value != null)
                     {
-
-                        int colIndex = kv.Key;
-                        var prop = kv.Value;
-
-                        string text = colIndex < row.Length ? row[colIndex]?.Trim() : null;
-
-                        object value = ConvertCellValue(prop.PropertyType, rawValue: null, text: text);
-
-                        if (value != null)
-                        {
-                            prop.SetValue(record, value);
-                            populated = true;
-                        }
+                        prop.SetValue(record, value);
+                        populated = true;
                     }
-
-
-
-                    if (populated)
-                        freshRecords.Add(record);
                 }
 
-                if (string.IsNullOrWhiteSpace(effectiveScoUserId))
-                    effectiveScoUserId = scoUserId;
-
-                reportDateParsed = DateTime.UtcNow;
 
 
-            
+                if (populated)
+                    freshRecords.Add(record);
+            }
+
+            if (string.IsNullOrWhiteSpace(effectiveScoUserId))
+                effectiveScoUserId = scoUserId;
+
+            reportDateParsed = DateTime.UtcNow;
+
+
+
             return (freshRecords, effectiveScoUserId, reportDateParsed);
         }
-        private async Task DeleteDerivedTablesAsync()
+        private async Task DeleteDerivedTablesAsync(int reportId)
         {
-            await _context.OrderItem.ExecuteDeleteAsync();
-            await _context.Warranty.ExecuteDeleteAsync();
-            await _context.ContractBillTo.ExecuteDeleteAsync();
-            await _context.ProductShipTo.ExecuteDeleteAsync();
-            await _context.FinancialDistributorBillTo.ExecuteDeleteAsync();
-            await _context.Subscription.ExecuteDeleteAsync();
-            await _context.CustomerOrder.ExecuteDeleteAsync();
-            await _context.Customer.ExecuteDeleteAsync();
-            await _context.Product.ExecuteDeleteAsync();
+            await _context.OrderItems.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.Warranties.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.ProductBillTos.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.FinancialDistributorBillTos.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.ProductShipTos.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.ContractBillTos.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.Subscriptions.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.CustomerOrders.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.Customers.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
+            await _context.Products.Where(x => x.UploadReportId == reportId).ExecuteDeleteAsync();
         }
 
         private static int? TryParseInt(string? s)
@@ -715,61 +779,63 @@ namespace ClientReport
 
         private object ConvertCellValue(Type targetType, object rawValue, string text)
         {
-            if (string.IsNullOrWhiteSpace(text) && rawValue == null)
-                return null;
-
             Type t = Nullable.GetUnderlyingType(targetType) ?? targetType;
 
+            // If both empty
+            if (rawValue == null && string.IsNullOrWhiteSpace(text))
+                return null;
+
+            // STRING FIX (very important)
             if (t == typeof(string))
-                return text?.Trim();
-
-            if (t == typeof(int) || t == typeof(decimal) || t == typeof(double) || t == typeof(long))
             {
-                if (decimal.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var num))
-                {
-                    return Convert.ChangeType(num, t);
-                }
+                if (rawValue != null)
+                    return rawValue.ToString().Trim();
 
-                
-                if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
-                {
-                    double oaDate = dt.ToOADate();
-                    return Convert.ChangeType(oaDate, t);
-                }
-
-                return t.IsValueType ? Activator.CreateInstance(t) : null;
+                return text?.Trim();
             }
 
+            // NUMBER TYPES
+            if (t == typeof(int) || t == typeof(decimal) ||
+                t == typeof(double) || t == typeof(long))
+            {
+                if (rawValue != null)
+                {
+                    try
+                    {
+                        return Convert.ChangeType(rawValue, t);
+                    }
+                    catch { }
+                }
+
+                if (decimal.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var num))
+                    return Convert.ChangeType(num, t);
+
+                return null;
+            }
+
+            // DATETIME
             if (t == typeof(DateTime))
             {
-                //string[] formats = { "MM/dd/yyyy", "dd/MM/yyyy", "yyyy-MM-dd" }; // add any expected formats
-
-                //if (DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out var dt))
-                //    return dt;
-
-                string[] formats = { "MM/dd/yyyy", "dd/MM/yyyy", "yyyy-MM-dd" }; // add any expected formats
-                if (DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-                {
-                    return dt;
-                }
                 if (rawValue is double d)
                     return DateTime.FromOADate(d);
 
-                if (double.TryParse(text, out double dText))
-                    return DateTime.FromOADate(dText);
+                if (DateTime.TryParse(text, out var dt))
+                    return dt;
 
                 return null;
             }
 
+            // BOOL
             if (t == typeof(bool))
             {
-                if (bool.TryParse(text, out bool b)) return b;
-                return text == "1" || text?.ToLower() == "true" || text?.ToLower() == "yes";
+                if (bool.TryParse(text, out var b))
+                    return b;
+
+                return text == "1" || text?.ToLower() == "yes";
             }
 
             return rawValue ?? text;
         }
-
         private string? GetTextRightOfLabel(ExcelWorksheet ws, string label, int maxRows = 20, int maxCols = 5)
         {
             for (int row = 1; row <= Math.Min(ws.Dimension.End.Row, maxRows); row++)

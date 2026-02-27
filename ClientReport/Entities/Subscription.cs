@@ -25,7 +25,11 @@ public partial class Subscription
 
     public int Id { get; set; }
 
+    public int? UploadReportId { get; set; }
+
     public virtual Customer? EndCustomer { get; set; }
 
     public virtual Product? Product { get; set; }
+
+    public virtual UploadReport? UploadReport { get; set; }
 }

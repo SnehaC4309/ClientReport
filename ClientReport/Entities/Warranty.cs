@@ -15,5 +15,9 @@ public partial class Warranty
 
     public int? OrderId { get; set; }
 
+    public int? UploadReportId { get; set; }
+
     public virtual CustomerOrder? Order { get; set; }
+
+    public virtual UploadReport? UploadReport { get; set; }
 }

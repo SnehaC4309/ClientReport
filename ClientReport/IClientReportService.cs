@@ -8,9 +8,9 @@ namespace ClientReport
     {
         Task<UploadReportResponseDto> UploadReportAsync(IFormFile file, string scoUserId);
 
-        Task<List<ClientDetails>> GetByScoUserIdAsync(string scoUserId);
+        Task<List<ClientDetail>> GetByScoUserIdAsync(string scoUserId);
 
-        Task<ClientDetails> UpdateAsync(int id, ClientDetails input, List<string> providedFields);
+        Task<ClientDetail> UpdateAsync(int id, ClientDetail input, List<string> providedFields);
         Task<bool> DeleteByScoUserIdAsync(string scoUserId);
     }
 }

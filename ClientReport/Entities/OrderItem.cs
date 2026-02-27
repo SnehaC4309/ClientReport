@@ -17,7 +17,11 @@ public partial class OrderItem
 
     public decimal? TotalPrice { get; set; }
 
+    public int? UploadReportId { get; set; }
+
     public virtual CustomerOrder Order { get; set; } = null!;
 
     public virtual Product Product { get; set; } = null!;
+
+    public virtual UploadReport? UploadReport { get; set; }
 }

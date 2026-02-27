@@ -11,6 +11,6 @@ namespace ClientReport
         public DateTime? ReportDate { get; set; }
 
         public string FileName { get; set; } = null!;
-        public List<ClientDetails>? ClientDetails { get; set; }
+        public List<ClientDetail>? ClientDetails { get; set; }
     }
 }

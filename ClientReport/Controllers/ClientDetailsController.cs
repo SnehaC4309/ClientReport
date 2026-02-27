@@ -33,7 +33,7 @@ namespace ClientReport.Controllers
             
         }
         [HttpPatch("{id}")]
-        public async Task<IActionResult> UpdateClient(int id,[FromBody] ClientDetails input,[FromQuery] List<string> providedFields)
+        public async Task<IActionResult> UpdateClient(int id,[FromBody] ClientDetail input,[FromQuery] List<string> providedFields)
         {
             var report = await _service.UpdateAsync(id, input, providedFields);
             return Ok(report);
