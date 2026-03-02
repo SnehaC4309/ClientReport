@@ -637,9 +637,8 @@ namespace ClientReport
                     var dateString = row[1]?.Trim();
                     if (!string.IsNullOrEmpty(dateString) && DateTime.TryParse(dateString, out var parsedDate))
                     {
-                        reportDateParsed = parsedDate;
-                    }
-                    else
+                    var dateText =  currentRow[1]?.Trim() : null;
+                    if (!string.IsNullOrEmpty(dateText) && DateTime.TryParse(dateText, out var parsedDate))
                     {
                         reportDateParsed = DateTime.UtcNow;
                     }
@@ -673,7 +672,7 @@ namespace ClientReport
                 }
             }
 
-            // 3) Read the data rows
+            // 3) Read data rows
             while (csv.Read())
             {
                 var row = csv.Parser.Record ?? Array.Empty<string>();
