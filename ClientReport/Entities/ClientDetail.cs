@@ -225,5 +225,9 @@ public partial class ClientDetail
 
     public string? ReasonForIneligibility { get; set; }
 
+    public DateTime? CreatedAt { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
+
     public virtual UploadReport? UploadReport { get; set; }
 }

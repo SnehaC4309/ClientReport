@@ -64,6 +64,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ContractBillToState).HasMaxLength(500);
             entity.Property(e => e.ContractBillToZipPostalCode).HasMaxLength(500);
             entity.Property(e => e.CoveredLineNumber).HasMaxLength(500);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.Currency).HasMaxLength(500);
             entity.Property(e => e.CustomerSuccessManager).HasMaxLength(500);
             entity.Property(e => e.CustomerSuccessManagerEmail).HasMaxLength(500);
@@ -159,6 +160,10 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("ContractBillTo");
 
+            entity.HasIndex(e => e.OrderId, "IX_ContractBillTo_OrderId");
+
+            entity.HasIndex(e => e.UploadReportId, "IX_ContractBillTo_UploadReportId");
+
             entity.HasIndex(e => e.ContractBillToId, "UQ_ContractBillTo_ContractBillToId").IsUnique();
 
             entity.Property(e => e.ContractBillToAddress).HasMaxLength(500);
@@ -171,6 +176,8 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ContractBillToProvince).HasMaxLength(200);
             entity.Property(e => e.ContractBillToState).HasMaxLength(200);
             entity.Property(e => e.ContractBillToZipPostalCode).HasMaxLength(50);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.Order).WithMany(p => p.ContractBillTos)
                 .HasForeignKey(d => d.OrderId)
@@ -183,23 +190,27 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Customer>(entity =>
         {
-            entity.HasKey(e => e.EndCustomerId).HasName("PK__Customer__C05BA7D9FC05221E");
+            entity.HasKey(e => e.Id).HasName("PK_Customer_Id");
 
             entity.ToTable("Customer");
 
-            entity.Property(e => e.EndCustomerId).HasMaxLength(100);
+            entity.HasIndex(e => e.UploadReportId, "IX_Customer_UploadReportId");
+
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.EndCustomerAddress).HasMaxLength(500);
             entity.Property(e => e.EndCustomerCity).HasMaxLength(200);
             entity.Property(e => e.EndCustomerCountryRegion).HasMaxLength(200);
             entity.Property(e => e.EndCustomerCounty).HasMaxLength(200);
             entity.Property(e => e.EndCustomerGu).HasMaxLength(100);
             entity.Property(e => e.EndCustomerGuName).HasMaxLength(300);
+            entity.Property(e => e.EndCustomerId).HasMaxLength(100);
             entity.Property(e => e.EndCustomerName).HasMaxLength(300);
             entity.Property(e => e.EndCustomerProvince).HasMaxLength(200);
             entity.Property(e => e.EndCustomerState).HasMaxLength(200);
             entity.Property(e => e.EndCustomerZipPostalCode).HasMaxLength(50);
             entity.Property(e => e.Industry).HasMaxLength(200);
             entity.Property(e => e.RegistrationDate).HasColumnType("datetime");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.UploadReport).WithMany(p => p.Customers)
                 .HasForeignKey(d => d.UploadReportId)
@@ -208,12 +219,15 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<CustomerOrder>(entity =>
         {
-            entity.HasKey(e => e.OrderId).HasName("PK__Customer__C3905BCF92F48284");
+            entity.HasKey(e => e.Id).HasName("PK__Customer__C3905BCF92F48284");
 
             entity.ToTable("CustomerOrder");
 
             entity.HasIndex(e => e.CustomerId, "IX_CustomerOrder_CustomerId");
 
+            entity.HasIndex(e => e.UploadReportId, "IX_CustomerOrder_UploadReportId");
+
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.CreatedDate)
                 .HasDefaultValueSql("(getdate())")
                 .HasColumnType("datetime");
@@ -224,12 +238,8 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.SoNumber).HasMaxLength(100);
             entity.Property(e => e.Status).HasMaxLength(50);
             entity.Property(e => e.TotalAmount).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
             entity.Property(e => e.WebOrderId).HasMaxLength(100);
-
-            entity.HasOne(d => d.Customer).WithMany(p => p.CustomerOrders)
-                .HasForeignKey(d => d.CustomerId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_Order_Customer");
 
             entity.HasOne(d => d.UploadReport).WithMany(p => p.CustomerOrders)
                 .HasForeignKey(d => d.UploadReportId)
@@ -242,8 +252,13 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("FinancialDistributorBillTo");
 
+            entity.HasIndex(e => e.OrderId, "IX_FinancialDistributorBillTo_OrderId");
+
+            entity.HasIndex(e => e.UploadReportId, "IX_FinancialDistributorBillTo_UploadReportId");
+
             entity.HasIndex(e => e.FinancialDistributorBillToId, "UQ_FinancialDistributorBillTo_ID").IsUnique();
 
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.FinancialDistributorBillToAddress).HasMaxLength(500);
             entity.Property(e => e.FinancialDistributorBillToCity).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToCountryRegion).HasMaxLength(200);
@@ -254,6 +269,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.FinancialDistributorBillToProvince).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToState).HasMaxLength(200);
             entity.Property(e => e.FinancialDistributorBillToZipPostalCode).HasMaxLength(50);
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.Order).WithMany(p => p.FinancialDistributorBillTos)
                 .HasForeignKey(d => d.OrderId)
@@ -266,7 +282,7 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<OrderItem>(entity =>
         {
-            entity.HasKey(e => e.OrderItemId).HasName("PK__OrderIte__57ED06811A7F5E4D");
+            entity.HasKey(e => e.Id).HasName("PK__OrderIte__57ED06811A7F5E4D");
 
             entity.ToTable("OrderItem");
 
@@ -274,8 +290,12 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.ProductId, "IX_OrderItem_ProductId");
 
+            entity.HasIndex(e => e.UploadReportId, "IX_OrderItem_UploadReportId");
+
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.TotalPrice).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.UnitPrice).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.Order).WithMany(p => p.OrderItems)
                 .HasForeignKey(d => d.OrderId)
@@ -294,11 +314,14 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Product>(entity =>
         {
-            entity.HasKey(e => e.ProductId).HasName("PK__Product__B40CC6CDF44E2D02");
+            entity.HasKey(e => e.Id).HasName("PK__Product__B40CC6CDF44E2D02");
 
             entity.ToTable("Product");
 
+            entity.HasIndex(e => e.UploadReportId, "IX_Product_UploadReportId");
+
             entity.Property(e => e.ConsumptionHealth).HasMaxLength(200);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.Currency).HasMaxLength(20);
             entity.Property(e => e.CustomerSuccessManager).HasMaxLength(300);
             entity.Property(e => e.CustomerSuccessManagerEmail).HasMaxLength(300);
@@ -325,6 +348,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ShipDate).HasColumnType("datetime");
             entity.Property(e => e.SiteUrl).HasMaxLength(500);
             entity.Property(e => e.TotalNetPrice).HasColumnType("decimal(18, 2)");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.UploadReport).WithMany(p => p.Products)
                 .HasForeignKey(d => d.UploadReportId)
@@ -337,8 +361,13 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("ProductBillTo");
 
+            entity.HasIndex(e => e.OrderId, "IX_ProductBillTo_OrderId");
+
+            entity.HasIndex(e => e.UploadReportId, "IX_ProductBillTo_UploadReportId");
+
             entity.HasIndex(e => e.ProductBillToId, "UQ_ProductBillTo_ProductBillToId").IsUnique();
 
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.ProductBillToAddress).HasMaxLength(500);
             entity.Property(e => e.ProductBillToCity).HasMaxLength(200);
             entity.Property(e => e.ProductBillToCountryRegion).HasMaxLength(200);
@@ -348,6 +377,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ProductBillToPostalCode).HasMaxLength(50);
             entity.Property(e => e.ProductBillToProvince).HasMaxLength(200);
             entity.Property(e => e.ProductBillToState).HasMaxLength(200);
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.Order).WithMany(p => p.ProductBillTos)
                 .HasForeignKey(d => d.OrderId)
@@ -364,8 +394,13 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("ProductShipTo");
 
+            entity.HasIndex(e => e.OrderId, "IX_ProductShipTo_OrderId");
+
+            entity.HasIndex(e => e.UploadReportId, "IX_ProductShipTo_UploadReportId");
+
             entity.HasIndex(e => e.ProductShipToId, "UQ_ProductShipTo_ProductShipToId").IsUnique();
 
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.ProductShipToAddress).HasMaxLength(500);
             entity.Property(e => e.ProductShipToCity).HasMaxLength(200);
             entity.Property(e => e.ProductShipToCountryRegion).HasMaxLength(200);
@@ -375,6 +410,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ProductShipToPostalCode).HasMaxLength(50);
             entity.Property(e => e.ProductShipToProvince).HasMaxLength(200);
             entity.Property(e => e.ProductShipToState).HasMaxLength(200);
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.Order).WithMany(p => p.ProductShipTos)
                 .HasForeignKey(d => d.OrderId)
@@ -395,18 +431,18 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.ProductId, "IX_Subscription_ProductId");
 
+            entity.HasIndex(e => e.UploadReportId, "IX_Subscription_UploadReportId");
+
             entity.Property(e => e.AutoRenewalTerm).HasMaxLength(100);
             entity.Property(e => e.BillingFrequency).HasMaxLength(100);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.EndCustomerId).HasMaxLength(100);
             entity.Property(e => e.EndDate).HasColumnType("datetime");
             entity.Property(e => e.RenewalDate).HasColumnType("datetime");
             entity.Property(e => e.StartDate).HasColumnType("datetime");
             entity.Property(e => e.Status).HasMaxLength(100);
             entity.Property(e => e.SubscriptionIdContractNumber).HasMaxLength(100);
-
-            entity.HasOne(d => d.EndCustomer).WithMany(p => p.Subscriptions)
-                .HasForeignKey(d => d.EndCustomerId)
-                .HasConstraintName("FK__Subscript__EndCu__5165187F");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.Product).WithMany(p => p.Subscriptions)
                 .HasForeignKey(d => d.ProductId)
@@ -419,6 +455,7 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<UploadReport>(entity =>
         {
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.FileName).HasMaxLength(500);
             entity.Property(e => e.ScoUserId).HasMaxLength(500);
         });
@@ -429,6 +466,12 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("Warranty");
 
+            entity.HasIndex(e => e.OrderId, "IX_Warranty_OrderId");
+
+            entity.HasIndex(e => e.UploadReportId, "IX_Warranty_UploadReportId");
+
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
             entity.Property(e => e.WarrantyEndDate).HasColumnType("datetime");
             entity.Property(e => e.WarrantyStatus).HasMaxLength(200);
             entity.Property(e => e.WarrantyType).HasMaxLength(200);

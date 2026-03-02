@@ -5,7 +5,7 @@ namespace ClientReport.Entities;
 
 public partial class CustomerOrder
 {
-    public int OrderId { get; set; }
+    public int Id { get; set; }
 
     public string CustomerId { get; set; } = null!;
 
@@ -27,9 +27,11 @@ public partial class CustomerOrder
 
     public int? UploadReportId { get; set; }
 
-    public virtual ICollection<ContractBillTo> ContractBillTos { get; set; } = new List<ContractBillTo>();
+    public DateTime? CreatedAt { get; set; }
 
-    public virtual Customer Customer { get; set; } = null!;
+    public DateTime? UpdatedAt { get; set; }
+
+    public virtual ICollection<ContractBillTo> ContractBillTos { get; set; } = new List<ContractBillTo>();
 
     public virtual ICollection<FinancialDistributorBillTo> FinancialDistributorBillTos { get; set; } = new List<FinancialDistributorBillTo>();
 

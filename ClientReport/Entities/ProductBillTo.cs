@@ -7,6 +7,8 @@ public partial class ProductBillTo
 {
     public string ProductBillToId { get; set; } = null!;
 
+    public int? UploadReportId { get; set; }
+
     public string? ProductBillToName { get; set; }
 
     public string? ProductBillToAddress { get; set; }
@@ -23,11 +25,13 @@ public partial class ProductBillTo
 
     public string? ProductBillToPostalCode { get; set; }
 
-    public int? OrderId { get; set; }
-
     public int Id { get; set; }
 
-    public int? UploadReportId { get; set; }
+    public int? OrderId { get; set; }
+
+    public DateTime? CreatedAt { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
 
     public virtual CustomerOrder? Order { get; set; }
 

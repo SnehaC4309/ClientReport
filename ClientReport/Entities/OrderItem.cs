@@ -5,7 +5,7 @@ namespace ClientReport.Entities;
 
 public partial class OrderItem
 {
-    public int OrderItemId { get; set; }
+    public int Id { get; set; }
 
     public int OrderId { get; set; }
 
@@ -18,6 +18,10 @@ public partial class OrderItem
     public decimal? TotalPrice { get; set; }
 
     public int? UploadReportId { get; set; }
+
+    public DateTime? CreatedAt { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
 
     public virtual CustomerOrder Order { get; set; } = null!;
 

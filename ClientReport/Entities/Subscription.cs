@@ -27,7 +27,9 @@ public partial class Subscription
 
     public int? UploadReportId { get; set; }
 
-    public virtual Customer? EndCustomer { get; set; }
+    public DateTime? CreatedAt { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
 
     public virtual Product? Product { get; set; }
 

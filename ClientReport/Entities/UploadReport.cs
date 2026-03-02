@@ -13,6 +13,10 @@ public partial class UploadReport
 
     public string FileName { get; set; } = null!;
 
+    public DateTime? CreatedAt { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
+
     public virtual ICollection<ClientDetail> ClientDetails { get; set; } = new List<ClientDetail>();
 
     public virtual ICollection<ContractBillTo> ContractBillTos { get; set; } = new List<ContractBillTo>();

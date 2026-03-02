@@ -5,7 +5,7 @@ namespace ClientReport.Entities;
 
 public partial class Product
 {
-    public int ProductId { get; set; }
+    public int Id { get; set; }
 
     public string? ProductOfferName { get; set; }
 
@@ -68,6 +68,10 @@ public partial class Product
     public string? SalesOwnerEmail { get; set; }
 
     public int? UploadReportId { get; set; }
+
+    public DateTime? CreatedAt { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
 
     public virtual ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
 

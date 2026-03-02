@@ -7,6 +7,8 @@ public partial class ProductShipTo
 {
     public string ProductShipToId { get; set; } = null!;
 
+    public int? UploadReportId { get; set; }
+
     public string? ProductShipToName { get; set; }
 
     public string? ProductShipToAddress { get; set; }
@@ -23,11 +25,13 @@ public partial class ProductShipTo
 
     public string? ProductShipToPostalCode { get; set; }
 
-    public int? OrderId { get; set; }
-
     public int Id { get; set; }
 
-    public int? UploadReportId { get; set; }
+    public int? OrderId { get; set; }
+
+    public DateTime? CreatedAt { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
 
     public virtual CustomerOrder? Order { get; set; }
 
